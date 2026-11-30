@@ -1,5 +1,25 @@
 # homebridge-ring-secure-video
 
+## 1.2.0 (2026-11-30)
+
+Merged upstream homebridge-ring-secure-video 1.5.1 (from 1.0.4). Upstream changes:
+https://github.com/zmanuel1234/homebridge-ring-secure-video/blob/v1.5.1/CHANGELOG.md
+
+- Needs Homebridge 2 and Node.js 22.19 or later (upstream). ring-client-api is now
+  15.0.0-beta.0 (upstream).
+- Upstream moved the code to `src/`, builds to `dist/`, tests in TypeScript (tsx), lint with
+  oxlint. The fork's changes moved with it. `test/live-frame-snapshot.test.mjs` is now a
+  TypeScript test, and the fork's intercom tests use the upstream test helpers.
+- `src/camera-source.ts`: upstream typed the camera controller options and kept one live view
+  with HKSV. Kept the type and the fork's two live views (1.1.3).
+- `test/live-session.test.ts`: upstream's new imports, plus the fork's return audio functions.
+- `test/push-health.test.ts`: upstream's new config tests, with the fork's package name in the
+  "platform named with the plugin" case.
+- Fork code changed for upstream's stricter lint (no `any`): the pre-warmed call check, the live
+  frame error log, and the package name read from `package.json`.
+- The upstream lint plugin and check scripts in `.github/oxlint` and `.github/scripts` are taken
+  over, as `npm run lint` and `npm run verify` need them.
+
 ## 1.1.3 (2026-11-22)
 
 - With HKSV on, a camera allows two live views at a time instead of one. On a doorbell press a

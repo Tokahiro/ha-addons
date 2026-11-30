@@ -31,9 +31,10 @@ merge() {
 
   git fetch -q --no-tags "${url}" "refs/tags/${base}:refs/tags/up-${base}" "refs/tags/${latest}:refs/tags/up-${latest}"
   # package.json, package-lock.json and CHANGELOG.md are merged apart: name, version and changelog
-  # stay ours. The upstream .github folder (dependabot, CI) does not belong in the fork folder.
+  # stay ours. Upstream workflows, dependabot and issue forms do not belong in the fork folder;
+  # its lint plugin and check scripts (.github/oxlint, .github/scripts) do.
   patch=$(mktemp)
-  git diff --binary "up-${base}" "up-${latest}" -- . ':!.github' ':!package.json' ':!package-lock.json' ':!CHANGELOG.md' > "${patch}"
+  git diff --binary "up-${base}" "up-${latest}" -- . ':!.github/workflows' ':!.github/ISSUE_TEMPLATE' ':!.github/dependabot.yml' ':!.github/FUNDING.yml' ':!package.json' ':!package-lock.json' ':!CHANGELOG.md' > "${patch}"
   if [[ -s "${patch}" ]] && ! git apply --3way --directory="${dir}" "${patch}"; then
     conflicts=$(git diff --name-only --diff-filter=U)
     conflicts=${conflicts:-"git apply failed (see the workflow log)"}
@@ -119,7 +120,7 @@ $(cat "${m}/conflicts.txt")
 Upstream changes: ${url}/compare/${base}...${latest}
 
 Reproduce: fetch both tags, then
-\`git diff --binary <base> <latest> -- . ':!.github' ':!package.json' ':!package-lock.json' ':!CHANGELOG.md' | git apply --3way --directory=${dir}\`.
+\`git diff --binary <base> <latest> -- . ':!.github/workflows' ':!.github/ISSUE_TEMPLATE' ':!.github/dependabot.yml' ':!.github/FUNDING.yml' ':!package.json' ':!package-lock.json' ':!CHANGELOG.md' | git apply --3way --directory=${dir}\`.
 Merge package.json with \`.github/scripts/merge_package_json.mjs\`, raise the minor version, add a
 CHANGELOG entry and set \`base\` in \`.github/upstream.json\` to \`${latest}\`.
 EOF
