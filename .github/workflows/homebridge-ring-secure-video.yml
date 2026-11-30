@@ -26,8 +26,11 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      - run: npm run check
       - run: npm run lint
       - run: npm test
+      - run: node .github/scripts/check-config-schema.mjs
+      - run: node .github/scripts/check-homebridge.mjs
       - name: Pack
         run: |
           version=$(node -p "require('./package.json').version")
