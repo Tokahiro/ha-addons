@@ -11,8 +11,12 @@
 
 # homebridge-ring-secure-video
 
-[![npm](https://badgen.net/npm/v/homebridge-ring-secure-video)](https://www.npmjs.com/package/homebridge-ring-secure-video)
-[![npm](https://badgen.net/npm/dt/homebridge-ring-secure-video)](https://www.npmjs.com/package/homebridge-ring-secure-video)
+[![npm](https://img.shields.io/npm/v/homebridge-ring-secure-video)](https://www.npmjs.com/package/homebridge-ring-secure-video)
+[![npm downloads](https://img.shields.io/npm/dt/homebridge-ring-secure-video)](https://www.npmjs.com/package/homebridge-ring-secure-video)
+[![CI](https://github.com/zmanuel1234/homebridge-ring-secure-video/actions/workflows/ci.yml/badge.svg)](https://github.com/zmanuel1234/homebridge-ring-secure-video/actions/workflows/ci.yml)
+[![license](https://img.shields.io/github/license/zmanuel1234/homebridge-ring-secure-video)](LICENSE)
+[![Sponsor](https://img.shields.io/badge/Sponsor-zmanuel1234-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/zmanuel1234)
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-zmanuel-FFDD00?logo=buymeacoffee&logoColor=black)](https://www.buymeacoffee.com/zmanuel)
 
 `homebridge-ring-secure-video` is a Homebridge platform plugin for Ring devices (alarm, sensors,
 locks, lights, cameras and doorbells), with HomeKit Secure Video (HKSV) recording for Ring cameras.
@@ -30,8 +34,9 @@ Everything `homebridge-ring` exposes is here too, with the same settings, plus:
   (`enableCameraMotionHistory`), checked often only until push is seen to work.
 - **Automatic recovery when Ring stops sending push notifications** (`automaticSessionRefresh`),
   with an optional "Ring Session Refreshed" sensor (`sessionRefreshSensor`) to tell you.
-- **A fix for dropped push notifications**: the push library ring-client-api ships (4.3.0) can drop
-  them; 4.3.1 is used instead.
+- **A push connection that recovers quickly**: Ring's push client checks its connection every 60 s
+  instead of every 5 minutes, so one a home router dropped silently is restored within about
+  2 minutes.
 - **A second visit is not missed**: a new Ring motion alert while the last one is still active
   (ring-client-api keeps each active for 65 s) is reported to HomeKit as new motion, so it is
   recorded and notified.
@@ -47,7 +52,7 @@ This is an independent project, not a GitHub fork and not maintained by the auth
 
 - [`homebridge-ring`](https://github.com/dgreif/ring) by Dusty Greif: this plugin's accessory code
   started from homebridge-ring 14.3.0, and it uses
-  [`ring-client-api`](https://www.npmjs.com/package/ring-client-api) 14.3.0 from npm as a
+  [`ring-client-api`](https://www.npmjs.com/package/ring-client-api) from npm (15.0.0-beta.0) as a
   dependency.
 - [`homebridge-ring-hksv`](https://github.com/trinityhades/homebridge-ring-hksv) by trinityhades:
   this plugin continues from its version 15.0.2 (HKSV recording pipeline, Ring Intercom Video).
@@ -68,12 +73,14 @@ trinityhades.**
 | `enableCameraMotionHistory` | Allows camera motion to fall back to recent Ring event history if push notifications don't arrive. The history is checked every `cameraStatusPollingSeconds` until motion events turn out to come by push too, then every 5 minutes as a safety net (and frequently again once a push is missed, so motion can go unreported for up to 5 minutes after push stops working); disable to only trust push-triggered motion |
 | `automaticSessionRefresh` | When Ring's event history shows motion that Ring sent no push notification for (3 events over at least 30 minutes, none pushed), refreshes the Ring API session by itself, as **Force Ring API Session Refresh** does (see Troubleshooting): a child bridge restarts for it, the main bridge does it at the next Homebridge restart. Events while motion is snoozed are not counted, nor, when the camera alerts for people only, events without a person. At most once a day, and no more after 2 refreshes that brought no motion push notification. Needs `enableCameraMotionHistory`. On by default; set `false` to turn it off, for example if Ring is set to send no motion alerts in some Modes or on a schedule |
 | `sessionRefreshSensor` | Adds a "Ring Session Refreshed" contact sensor that opens after an automatic session refresh (10 s after the Home app is connected to it, within 3 minutes) and stays open for a day, also across restarts (which don't notify again). Turn on its notifications in the Home app (needs a home hub) to be told when to remove the older `homebridge-ring-secure-video` entry from Authorized Client Devices. Needs `automaticSessionRefresh`. Off by default |
+| `restartBridgeWithoutHomeKitMinutes` | Minutes (10 to 1440) without any HomeKit connection to the bridge after which a child bridge restarts by itself, as restarting it by hand does, so that the home hub connects again (see [The Home app shows the Ring accessories as "No Response"](#the-home-app-shows-the-ring-accessories-as-no-response)). Needs a home hub (it acts only once the hub's connection has been seen), a child bridge, and Linux (as on a Raspberry Pi). Not during a recording or live view, at most once an hour, and no more after 2 restarts in a row that brought no connection, until one comes. Off by default |
 | `disableHksvOnBattery` | Disables HKSV on cameras running on battery to reduce battery/network usage; wired battery models keep it. On by default |
 | `homeKitAccessoryTag` | Appends a tag to accessory names and HomeKit IDs so the same Ring device can be exposed as a distinct HomeKit accessory for debugging/testing |
 | `hideDoorbellSwitch` / `hideCameraMotionSensor` / `hideCameraSirenSwitch` | Hides specific HomeKit-exposed services |
 | `hideIntercomAutoOpenSwitch` | Hides the "Auto Open" switch of Ring Intercoms (on, it opens the door on every ring). Hidden, a ring never opens the door by itself, and a switch from an earlier start is removed from HomeKit |
 | `cameraMotionNotificationSensor` | Adds a separate "<camera> Motion" sensor per camera for instant motion notifications (see below) |
 | `doorbellPressMotion` | For Ring doorbells with HKSV recording on: a press also turns on the camera's motion for 30 seconds, so HKSV records the visitor even when Ring reported no motion (during a live view, or a quick press-and-leave). One recording per visit, not two. Notifications and automations on the camera's motion sensor also see it; the separate notification sensor does not. No effect with `hideCameraMotionSensor`. Off by default |
+| `alarmModeChangeDelaySeconds` | Seconds an alarm mode chosen in HomeKit must stay unchanged before it is sent to Ring (0–5, default 1). A slider in a HomeKit app passes other modes on the way (Off to Home passes Away); only the mode it settles on is sent. A shorter delay shows the change sooner, but a slow drag could then send a mode passed on the way, such as Away. `0` sends each mode at once |
 | `showPanicButtons` | Adds panic switches (use with caution) |
 | `ffmpegPath` | Override FFmpeg binary path |
 | `debug` | Enables additional logging |
@@ -110,10 +117,20 @@ Without `media.profile`, the profile is `adaptive`, so a config that only had
 
 `media.recording.rateControl` (`vbr` or `cbr`) had no flat setting.
 
+## Requirements
+
+- Node.js 22 (22.19 or later), 24 or 26.
+- Homebridge 2 (2.0.0 or later); tested with 2.5.
+
 ## Installation
 
-Requires Node.js 22, 24 or 26 and Homebridge 1.8 or later (tested with 2.5; 1.8 is supported but not
-tested). If Homebridge is installed globally:
+If you use `homebridge-ring` or `homebridge-ring-hksv`, remove or disable it first: this plugin
+exposes the same Ring devices, and with both running each device shows up twice in the Home app
+and both answer Ring's events. The settings have the same names, so your `homebridge-ring`
+settings and refresh token can be copied into this plugin's platform block (keeping
+`"platform": "Ring Secure Video"`, not `homebridge-ring`'s `"Ring"`).
+
+If Homebridge is installed globally:
 
 ```bash
 npm i -g homebridge-ring-secure-video
@@ -124,22 +141,6 @@ To try a beta, install the `beta` tag instead:
 ```bash
 npm i -g homebridge-ring-secure-video@beta
 ```
-
-If running from source:
-
-```bash
-npm install
-npm run build
-```
-
-Before a change is merged, CI runs `npm run lint`, `npm run build` and `npm test`, plus
-`node .github/scripts/check-homebridge.mjs` (Homebridge plugin rules) and
-`node .github/scripts/check-config-schema.mjs` (the settings schema, and every JSON example in
-this README). Run them locally the same way.
-
-Releases are published by GitHub Actions when a GitHub release is created: the tag must be
-`v<version>` from `package.json`, the release needs notes, `CHANGELOG.md` needs a section for the
-version, and "Set as a pre-release" (for a `-beta` version) publishes to the `beta` tag.
 
 ## Basic Configuration
 
@@ -174,7 +175,7 @@ environment.
 Tested: complete HomeKit clips from a Ring Video Doorbell 3 Plus on a Raspberry Pi 4 (Node 22,
 Homebridge 2.5) with each of `copy`, `h264_v4l2m2m` and `libx264` (see below). The HKSV fork this
 continues reported 3 cameras on an M4 Mac mini. Not tested here: other Ring cameras, battery
-cameras, Ring Intercom Video, `h264_videotoolbox` and Homebridge 1.8. Please
+cameras, Ring Intercom Video and `h264_videotoolbox`. Please
 [report](https://github.com/zmanuel1234/homebridge-ring-secure-video/issues) how it works with
 your setup.
 
@@ -302,8 +303,9 @@ plugin does step 2 by itself when Ring's event history shows 3 motion events ove
 minutes that Ring sent no push notification for, and no push arrived in between. Events while
 motion is snoozed, and events Ring saw no person in (which Smart Alerts may keep quiet), are not
 counted. The log then says "Ring event history shows motion that Ring sent no push notification
-for", and as a child bridge it restarts (on the main bridge, the refresh waits for the next
-Homebridge restart, and is dropped if a push arrives first). It does this at most once a day, and
+for", and as a child bridge it restarts (Homebridge then logs that the child bridge process
+ended and starts it again at once, which is expected; on the main bridge, the refresh waits for
+the next Homebridge restart, and is dropped if a push arrives first). It does this at most once a day, and
 stops after 2 refreshes that brought no motion push notification, logging "Ring still sends no
 push notifications after 2 automatic Ring session refreshes": then check step 1 and Authorized
 Client Devices. If you have Ring send no motion alerts on purpose (for example in some Modes, or on
@@ -316,6 +318,62 @@ an automatic refresh the log says "Automatic Ring session refresh done", and the
 `sessionRefreshSensor` opens in the Home app). It also
 changes the identity that other Ring plugins in the same Homebridge (such as homebridge-ring) will
 use the next time they sign in from scratch, since they share `.ring.json`.
+
+### The Home app shows the Ring accessories as "No Response"
+
+As a child bridge on Linux (where `/proc` is available, as on a Raspberry Pi), the plugin counts the
+HomeKit connections to its bridge every minute, so the log tells whether the home hub was still
+connected to it. Only the bridge's own port is counted (the alarm, sensors and other accessories
+are on it): each camera has a HomeKit port of its own, which the home hub connects to separately.
+
+- At startup: "HomeKit connections to this bridge (port 46486): 1 (192.168.1.23)", with the address of
+  each home hub, phone or Mac connected to it, and the cameras' ports, which aren't counted.
+- "HomeKit connection from 192.168.1.23 to this bridge (port 46486) closed after 9 h 12 min": a
+  connection that had been open 30 minutes or more closed. Such a connection is taken to be a home
+  hub's; until one has been seen, connections coming and going (a phone's Home app opening and
+  closing) are logged at debug level only.
+- "No HomeKit connection to this bridge (port 46486) for 10 min": after a home hub's connection was
+  seen, the bridge has had none for 10 minutes. The Home app then usually shows its accessories as
+  "No Response" until the hub connects again; restarting this bridge (or the home hub) brings it
+  back. Without a home hub, having no connection is normal, and this isn't logged (unless a device
+  kept the Home app open for 30 minutes or more).
+- "HomeKit connection from 192.168.1.23 to this bridge (port 46486) opened ... (none for 1 h 1 min)":
+  connected again.
+
+If the accessories show "No Response" while the log shows the hub still connected, the hub's
+connection is open but not answering: restart the home hub (or this bridge).
+
+With **Restart Bridge Without HomeKit** (`restartBridgeWithoutHomeKitMinutes`) set, the child
+bridge restarts by itself after that many minutes without any connection to its own port, and the
+log says "restarting this child bridge so that the home hub connects again". It does this only
+after a home hub's connection (open 30 minutes or more) has been seen, never during a recording or
+live view (it waits for them to end), at most once an hour, and after 2 restarts in a row that
+brought no connection it stops ("doesn't restart again until one comes") until a home hub or a
+phone's Home app connects. Each child bridge keeps its own count, in
+`.ring-secure-video-homekit.json` in the Homebridge storage folder. It can't help when the hub's
+connection is still open but not answering, as above.
+
+## Development
+
+The plugin and its tests (`test/*.test.ts`) are written in TypeScript. The tests run against the
+sources, except the few that check the built package, which load `dist/`. The plugin is published as
+compiled JavaScript (`dist/`), which npm builds on `npm ci`, `npm pack` and `npm publish`.
+
+```
+npm ci          # installs and builds
+npm test        # runs the tests (run npm run build first after changing src/)
+npm run check   # type checking
+npm run lint    # oxlint
+npm run build   # build only
+npm run verify  # everything CI checks, including the settings schema and README examples
+npm run watch   # rebuilds and restarts a local Homebridge (test/hbConfig) on every change
+```
+
+`npm publish` runs `npm run verify` first.
+
+Releases are published to npm by GitHub Actions (`.github/workflows/publish.yml`, the same in the author's other plugins) when a GitHub release is published. The tag must be `v` followed by the version in `package.json`, and **Set as a pre-release** must be ticked exactly for a version with a `-`; a release without notes gets the CHANGELOG section for the version. The workflow runs `npm run release:check`, adds the package and its `SHA256SUMS` to the release, and publishes that package with npm's trusted publishing: a `-dev-` version to npm's `dev` tag, any other pre-release to `beta`, a stable version to `latest` (and then removes an older `beta`). **Run workflow** with a release's tag publishes a release that already exists. CI (`.github/workflows/ci.yml`, also shared) runs `npm run verify` on Node 24 and `npm run test:matrix` on Node 22, 24 and 26.
+
+Each version has a section in `CHANGELOG.md`: `## 1.2.3 - date`, an optional one-line summary, then bullets (no Added/Changed/Fixed headings). A release published without notes takes that section as its notes.
 
 ## Disclaimer
 

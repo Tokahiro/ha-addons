@@ -1,7 +1,7 @@
 {
   "homebridge-ring-secure-video": {
     "repo": "zmanuel1234/homebridge-ring-secure-video",
-    "base": "v1.0.4"
+    "base": "v1.5.1"
   },
   "hamh_raumtyp": {
     "repo": "RiDDiX/home-assistant-matter-hub"

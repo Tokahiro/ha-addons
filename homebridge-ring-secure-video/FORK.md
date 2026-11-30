@@ -1,7 +1,8 @@
 # @tokahiro/homebridge-ring-secure-video
 
 Source of [homebridge-ring-secure-video](https://github.com/zmanuel1234/homebridge-ring-secure-video)
-1.0.4 by zmanuel1234 (MIT), with fixes and options for Ring Intercom (Video). See `CHANGELOG.md`.
+1.5.1 by zmanuel1234 (MIT), with fixes and options for Ring Intercom (Video). See `CHANGELOG.md`.
+The upstream version the fork is based on is `base` in `.github/upstream.json`.
 Published on npm as `@tokahiro/homebridge-ring-secure-video`. This folder is a Homebridge
 plugin, not a Home Assistant add-on.
 
@@ -33,7 +34,7 @@ accessory once.
 
 ```sh
 npm uninstall --prefix /var/lib/homebridge @tokahiro/homebridge-ring-secure-video
-npm install --prefix /var/lib/homebridge homebridge-ring-secure-video@1.0.4
+npm install --prefix /var/lib/homebridge homebridge-ring-secure-video@1.5.1
 ```
 
 Then restart Homebridge.
@@ -50,6 +51,7 @@ uses the repository secret `NPM_TOKEN`.
 
 ## Upstream
 
-`git diff <import commit> -- homebridge-ring-secure-video` gives the changes against 1.0.4. To
+`git diff <import commit> -- homebridge-ring-secure-video` gives the changes against 1.0.4 (the
+upstream merges are in it too: see the merge entries in `CHANGELOG.md`). To
 offer them upstream, apply them in a fork of the upstream repository with
 `git format-patch --relative=homebridge-ring-secure-video` (leave out the package name change).
