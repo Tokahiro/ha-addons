@@ -1,6 +1,6 @@
 # Matter Hub (area type test)
 
-Test build of [Home-Assistant-Matter-Hub](https://github.com/RiDDiX/home-assistant-matter-hub) 2.0.60.
+Test build of [Home-Assistant-Matter-Hub](https://github.com/RiDDiX/home-assistant-matter-hub) 2.1.0.
 
 Upstream sets `areaType` of every vacuum service area to `null`. This build
 patches the bundled CLI at image build time (`patch.mjs`) so each area gets an
@@ -26,7 +26,7 @@ and Siri send "Vacuum & Mop" for room cleaning otherwise.
 
 ## Notes
 
-- Base image: `ghcr.io/riddix/home-assistant-matter-hub-addon:2.0.60`.
+- Base image: `ghcr.io/riddix/home-assistant-matter-hub-addon:2.1.0`.
 - The build fails if the patch does not apply, so a changed upstream bundle is
   noticed early.
 - Uses its own storage. Stop the original Matter Hub before starting this one

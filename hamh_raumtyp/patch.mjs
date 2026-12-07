@@ -6,6 +6,16 @@ import { readFileSync, writeFileSync } from "node:fs";
 const file = process.argv[2];
 let src = readFileSync(file, "utf8");
 
+// The bundler numbers the logger variables, and the numbers change with
+// each release. Look them up by logger name.
+function loggerVar(name) {
+  const found = [...src.matchAll(new RegExp(`var (logger\\d+) = Logger\\.get\\("${name}"\\);`, "g"))];
+  if (found.length !== 1) throw new Error(`${name} logger: expected 1, found ${found.length}`);
+  return found[0][1];
+}
+const areaLogger = loggerVar("VacuumServiceAreaServer");
+const cleanModeLogger = loggerVar("VacuumRvcCleanModeServer");
+
 const helper = `
 // --- hamh_raumtyp patch: areaType from the HA area ---
 const HAMH_AREA_TAGS = {
@@ -50,10 +60,10 @@ function hamhAreaType(room) {
   if (tag === undefined || tag === "" || tag === "none") return null;
   const id = /^\\d+$/.test(tag) ? Number(tag) : HAMH_AREA_TAGS[tag];
   if (id === undefined) {
-    logger260.warn(\`hamh_raumtyp: unknown area type "\${tag}" for \${room.name}\`);
+    ${areaLogger}.warn(\`hamh_raumtyp: unknown area type "\${tag}" for \${room.name}\`);
     return null;
   }
-  logger260.info(\`hamh_raumtyp: \${room.name} -> areaType \${tag} (\${id})\`);
+  ${areaLogger}.info(\`hamh_raumtyp: \${room.name} -> areaType \${tag} (\${id})\`);
   // areaType is a plain uint8: the tag id from the Common Area namespace.
   return id;
 }
@@ -77,10 +87,6 @@ if (src.includes("hamh_raumtyp patch")) {
   console.log("already patched");
   process.exit(0);
 }
-if (!src.includes("var logger260 = Logger.get(\"VacuumServiceAreaServer\")") &&
-    !/logger260 = Logger\.get\("VacuumServiceAreaServer"\)/.test(src)) {
-  throw new Error("logger260 is not the VacuumServiceAreaServer logger, check the bundle");
-}
 // Optional vacuum-only mode: without cleaning-mode options and mop
 // intensities the hub offers only Vacuum and fan-speed modes, and never
 // changes the cleaning-mode select. The robot keeps its own setting.
@@ -93,7 +99,7 @@ src = src.replace(
   cleanModeSig,
   `${cleanModeSig}
   if (process.env.VACUUM_ONLY === "true") {
-    logger257.info("hamh_raumtyp: vacuum_only, mop modes hidden");
+    ${cleanModeLogger}.info("hamh_raumtyp: vacuum_only, mop modes hidden");
     cleaningModeOptions = void 0;
     mopIntensityList = void 0;
   }`,
