@@ -1,7 +1,7 @@
-version: "2.0.60-raumtyp3"
+version: "2.1.0-raumtyp1"
 slug: hamh_raumtyp
 name: Matter Hub (area type test)
-description: Home-Assistant-Matter-Hub 2.0.60 with a Matter area type (areaType) for vacuum rooms, taken from the HA area. Test build.
+description: Home-Assistant-Matter-Hub 2.1.0 with a Matter area type (areaType) for vacuum rooms, taken from the HA area. Test build.
 url: "https://github.com/Tokahiro/ha-addons/tree/main/hamh_raumtyp"
 panel_icon: mdi:hub
 panel_title: Matter Hub Test
