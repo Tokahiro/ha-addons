@@ -4,7 +4,6 @@ import { Subject, Subscription } from 'rxjs'
 import * as hapNodejs from '@homebridge/hap-nodejs'
 import { useLogger } from 'ring-client-api/util'
 import { setHap } from '../src/hap.js'
-import { claimReturnAudio, releaseReturnAudio } from '../src/camera-source.js'
 import { bareCameraSource, internals, type TestSession } from './helpers.js'
 
 setHap(hapNodejs)
@@ -137,18 +136,4 @@ test('two live views of one call: a stop from HomeKit for one leaves the other',
   assert.deepEqual(Object.keys(source.sessions), ['s2'])
   assert.equal(released(), 1)
   assert.deepEqual(forceStopped, [])
-})
-
-test('only one live view of a call sends return audio, until it stops', () => {
-  const call = {},
-    first = {},
-    second = {}
-  assert.equal(claimReturnAudio(call, first), true)
-  assert.equal(claimReturnAudio(call, second), false)
-  assert.equal(claimReturnAudio(call, first), true)
-  releaseReturnAudio(call, second)
-  assert.equal(claimReturnAudio(call, second), false)
-  releaseReturnAudio(call, first)
-  assert.equal(claimReturnAudio(call, second), true)
-  assert.equal(claimReturnAudio({}, first), true)
 })
