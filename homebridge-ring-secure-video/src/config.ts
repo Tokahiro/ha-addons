@@ -48,6 +48,10 @@ export interface RingPlatformConfig extends RingApiOptions {
   /** Minutes without a HomeKit connection after which a child bridge restarts (unset: never). */
   restartBridgeWithoutHomeKitMinutes?: number
   doorbellPressMotion?: boolean
+  /** Seconds a camera's motion stays on after its last motion event (10 to 300, 30 by default). */
+  motionClearSeconds?: number
+  /** Live views of one camera at once with HKSV on (1 to 10, 1 by default). */
+  hksvLiveViewers?: number
   enableCameraMotionHistory?: boolean
   disableHksvOnBattery?: boolean
   /**
@@ -246,6 +250,19 @@ export function getSystemId(homebridgeStoragePath: string) {
   }
 
   return systemId
+}
+
+/**
+ * How the settings page's Ring sign-in presents itself to Ring: under the plugin's name in
+ * Control Center, with the Ring system id kept in Homebridge's storage folder. Both steps of
+ * the sign-in (asking for a 2FA code, then entering it) use it, so the second step stays the
+ * same device to Ring even if the settings page's server restarted in between (dgreif/ring#1941).
+ */
+export function ringLoginIdentity(homebridgeStoragePath?: string) {
+  return {
+    controlCenterDisplayName,
+    systemId: homebridgeStoragePath ? getSystemId(homebridgeStoragePath) : undefined,
+  }
 }
 
 export function rotateSystemId(homebridgeStoragePath: string) {

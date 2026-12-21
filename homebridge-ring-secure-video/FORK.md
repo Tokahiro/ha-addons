@@ -1,7 +1,7 @@
 # @tokahiro/homebridge-ring-secure-video
 
 Source of [homebridge-ring-secure-video](https://github.com/zmanuel1234/homebridge-ring-secure-video)
-1.5.1 by zmanuel1234 (MIT), with fixes and options for Ring Intercom (Video). See `CHANGELOG.md`.
+1.6.1 by zmanuel1234 (MIT), with fixes and options for Ring Intercom (Video). See `CHANGELOG.md`.
 The upstream version the fork is based on is `base` in `.github/upstream.json`.
 Published on npm as `@tokahiro/homebridge-ring-secure-video`. This folder is a Homebridge
 plugin, not a Home Assistant add-on.
@@ -34,7 +34,7 @@ accessory once.
 
 ```sh
 npm uninstall --prefix /var/lib/homebridge @tokahiro/homebridge-ring-secure-video
-npm install --prefix /var/lib/homebridge homebridge-ring-secure-video@1.5.1
+npm install --prefix /var/lib/homebridge homebridge-ring-secure-video@1.6.1
 ```
 
 Then restart Homebridge.

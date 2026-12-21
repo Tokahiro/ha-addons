@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Subject } from 'rxjs'
 import * as hapNodejs from '@homebridge/hap-nodejs'
-import { RingDevice, type RingApi, type RingCamera } from 'ring-client-api'
+import { RingDevice, RingIntercom, type RingApi, type RingCamera } from 'ring-client-api'
 import type { API, Logging, PlatformAccessory as HomebridgeAccessory } from 'homebridge'
 import { setHap } from '../src/hap.js'
 import {
@@ -10,9 +10,15 @@ import {
   GET_DEVICES_TIMEOUT_MS,
   getRetryDelayMs,
   isPermanentRingError,
+  isTransientLocationError,
+  PARTIAL_LOCATION_RETRIES,
   RingPlatform,
 } from '../src/ring-platform.js'
-import { config as settings, fake, internals, serviceOf } from './helpers.js'
+import { getSessionRefreshSensorUuid } from '../src/session-refresh-sensor.js'
+import { config as settings, fake, internals, ringCamera, serviceOf } from './helpers.js'
+
+const ringCameraFor = (id: number) =>
+  ringCamera({ id, device_id: `cam${id}`, description: 'Porch', kind: 'stickup_cam_v4', settings: {} }, false)
 
 setHap(hapNodejs)
 
@@ -74,7 +80,10 @@ function fakeLocation(name: string, getDevices: () => Promise<unknown[]>) {
 function platformWith(
   locations: object[],
   cached: PlatformAccessory[] = [],
-  { getLocations }: { getLocations?: () => Promise<object[]> } = {},
+  {
+    getLocations,
+    config: extraConfig = {},
+  }: { getLocations?: () => Promise<object[]>; config?: Record<string, unknown> } = {},
 ) {
   const events: Record<string, () => void> = {},
     log = {
@@ -118,7 +127,12 @@ function platformWith(
 
   const platform = new TestPlatform(
     fake<Logging>(log),
-    fake<ConstructorParameters<typeof RingPlatform>[1]>({ platform: 'Ring Secure Video', refreshToken: 'token', disableLogs: true }),
+    fake<ConstructorParameters<typeof RingPlatform>[1]>({
+      platform: 'Ring Secure Video',
+      refreshToken: 'token',
+      disableLogs: true,
+      ...extraConfig,
+    }),
     api,
   )
   for (const accessory of cached) platform.configureAccessory(fake<HomebridgeAccessory>(accessory))
@@ -155,13 +169,13 @@ test("a device that fails keeps its HomeKit accessory instead of it being remove
   assert.deepEqual(calls.unregistered.map((a) => a.displayName), ['Removed Sensor'])
 })
 
-test('a location that fails to load keeps all cached accessories and does not stop other locations', async () => {
+test('a location that fails to load for good keeps all cached accessories and does not stop other locations', async () => {
   const location = fakeRingLocation(),
     cached = new PlatformAccessory('Garage Sensor', hapNodejs.uuid.generate('garage'))
   const { platform, log, calls } = platformWith(
     [
       fakeLocation('Cabin', async () => {
-        throw new Error('Ring returned 500')
+        throw new Error('No assets (alarm hubs or beam bridges) found for location Cabin')
       }),
       fakeLocation('Home', async () => [contactSensor('good', 'Front Door Sensor', location)]),
     ],
@@ -172,7 +186,7 @@ test('a location that fails to load keeps all cached accessories and does not st
 
   assert.deepEqual(calls.registered.map((a) => a.displayName), ['Front Door Sensor'])
   assert.deepEqual(calls.unregistered, [], 'nothing is removed as stale')
-  assert.ok(log.errors.some((e) => e.includes('location "Cabin": Ring returned 500')))
+  assert.ok(log.errors.some((e) => e.includes('location "Cabin": No assets')))
 })
 
 test('a location whose connection failed once is not asked again (Ring would never answer)', async () => {
@@ -191,25 +205,88 @@ test('a location whose connection failed once is not asked again (Ring would nev
   assert.equal(calls, 1)
 })
 
-test("a location Ring never sends devices for doesn't hold up the others", async (t) => {
+test("a location Ring never sends devices for is retried with a new connection, as homebridge-ring retries", async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const location = fakeRingLocation()
+  let cabinCalls = 0
   const { platform, log, calls } = platformWith([
-    fakeLocation('Cabin', () => new Promise(() => {})),
+    fakeLocation('Cabin', () =>
+      ++cabinCalls === 1 ? new Promise(() => {}) : Promise.resolve([contactSensor('cabin', 'Cabin Door', location)]),
+    ),
     fakeLocation('Home', async () => [contactSensor('good', 'Front Door Sensor', location)]),
   ])
 
-  const connecting = platform.connectToApi()
+  const connecting = platform.connectWithRetry()
   await new Promise((resolve) => setImmediate(resolve))
-  // a copy: deepEqual would narrow the list itself to an empty one for the rest of the test
-  assert.deepEqual([...calls.registered], [], 'waits for Ring meanwhile')
   t.mock.timers.tick(GET_DEVICES_TIMEOUT_MS)
   await connecting
-
-  assert.deepEqual(calls.registered.map((a) => a.displayName), ['Front Door Sensor'])
+  // a copy: deepEqual would narrow the list itself to an empty one for the rest of the test
+  assert.deepEqual([...calls.registered], [], 'nothing set up yet')
   assert.ok(
-    log.errors.some((e) => e.includes('location "Cabin": Ring sent no devices for location "Cabin" within 60 s')),
+    log.errors.some((e) => e.includes('location "Cabin" could not be loaded: Ring sent no devices for location "Cabin" within 60 s')),
   )
+  assert.equal(calls.disconnects, 1)
+
+  t.mock.timers.tick(30_000)
+  for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(calls.created, 2)
+  assert.deepEqual(calls.registered.map((a) => a.displayName).sort(), ['Cabin Door', 'Front Door Sensor'])
+})
+
+test('a location with a Ring server error is retried; one that fails for good is not', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const location = fakeRingLocation()
+  const serverError = Object.assign(new Error(''), { response: { status: 503 } })
+  const flaky = platformWith([
+    fakeLocation('Cabin', () => Promise.reject(serverError)),
+    fakeLocation('Home', async () => [contactSensor('good', 'Front Door Sensor', location)]),
+  ])
+  await flaky.platform.connectWithRetry()
+  assert.deepEqual([...flaky.calls.registered], [])
+  assert.match(String(flaky.log.errors.at(-1)), /location "Cabin" could not be loaded: Ring returned HTTP 503\)\. Trying again in 30 s/)
+  flaky.events.shutdown()
+
+  const noHub = platformWith([
+    fakeLocation('Cabin', () => Promise.reject(new Error('No assets (alarm hubs or beam bridges) found for location Cabin'))),
+    fakeLocation('Home', async () => [contactSensor('good', 'Front Door Sensor', location)]),
+  ])
+  await noHub.platform.connectWithRetry()
+  assert.deepEqual(noHub.calls.registered.map((a) => a.displayName), ['Front Door Sensor'], 'the others are set up at once')
+  assert.equal(noHub.calls.created, 1)
+})
+
+test('a location that keeps failing with a server error stops holding up the others after 3 retries', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const location = fakeRingLocation()
+  const serverError = Object.assign(new Error(''), { response: { status: 503 } })
+  const { platform, log, calls } = platformWith([
+    fakeLocation('Cabin', () => Promise.reject(serverError)),
+    fakeLocation('Home', async () => [contactSensor('good', 'Front Door Sensor', location)]),
+  ])
+  const flush = async () => {
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve))
+  }
+  await platform.connectWithRetry()
+  for (const delay of [30_000, 60_000, 120_000]) {
+    assert.deepEqual([...calls.registered], [])
+    t.mock.timers.tick(delay)
+    await flush()
+  }
+  assert.equal(calls.created, 1 + PARTIAL_LOCATION_RETRIES)
+  assert.deepEqual(calls.registered.map((a) => a.displayName), ['Front Door Sensor'], 'set up after 3.5 min')
+  assert.ok(log.errors.some((e) => e.includes('location "Cabin": Ring returned HTTP 503. Restart Homebridge to try again')))
+})
+
+test('transient location errors: Ring 408, 429, 5xx (also as a cause), or no devices in time', () => {
+  for (const status of [408, 429, 500, 503]) {
+    assert.equal(isTransientLocationError(Object.assign(new Error(''), { response: { status } })), true, String(status))
+  }
+  assert.equal(isTransientLocationError(new Error('x', { cause: { response: { status: 502 } } })), true)
+  for (const status of [400, 401, 404]) {
+    assert.equal(isTransientLocationError(Object.assign(new Error(''), { response: { status } })), false, String(status))
+  }
+  assert.equal(isTransientLocationError(new Error('No assets found')), false)
+  assert.equal(isTransientLocationError(undefined), false)
 })
 
 test('when Ring sends no devices for any location, connecting is retried', async (t) => {
@@ -252,7 +329,7 @@ test('connecting is retried when Ring cannot be reached, with a fresh connection
 
 test('a sign-in Ring rejects during an outage is retried; shutting down stops retrying', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  // ring-client-api reports a Ring sign-in server outage as "Refresh token is not valid".
+  // ring-client-api before 15 reported a Ring sign-in server outage as "Refresh token is not valid".
   let failures = 1
   const outage = platformWith([], [], {
     getLocations: async () => {
@@ -278,6 +355,28 @@ test('a sign-in Ring rejects during an outage is retried; shutting down stops re
   t.mock.timers.tick(600_000)
   await new Promise((resolve) => setImmediate(resolve))
   assert.equal(down.calls.created, 1)
+})
+
+test('a token renewal Ring fails during an outage is retried, without asking to sign in again', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  // ring-client-api 15's error for a token renewal that failed other than with invalid_grant
+  let failures = 1
+  const outage = platformWith([], [], {
+    getLocations: async () => {
+      if (failures-- > 0) {
+        throw new Error(
+          'Failed to refresh Ring access token (HTTP 503). The existing refresh token has been kept.',
+        )
+      }
+      return []
+    },
+  })
+  await outage.platform.connectWithRetry()
+  const logged = String(outage.log.errors.at(-1))
+  assert.match(logged, /HTTP 503\)\. The existing refresh token has been kept\.\)\. Trying again in 30 s\.$/)
+  t.mock.timers.tick(30_000)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(outage.calls.created, 2)
 })
 
 test('a retry signs in with the newest token and does not force a new registration again', async (t) => {
@@ -408,6 +507,42 @@ test('with no answer from Ring at all (no network), cached accessories show No R
   assert.equal(await state(), hapNodejs.Characteristic.ContactSensorState.CONTACT_DETECTED)
 })
 
+test('an accessory whose value did not change answers again once Ring is reached', async (t) => {
+  // The Session Refreshed sensor only sends a value that changed: a read that failed while
+  // Ring couldn't be reached must not leave it showing No Response.
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const location = fakeRingLocation(),
+    cached = new PlatformAccessory(
+      'Ring Session Refreshed',
+      getSessionRefreshSensorUuid('ring-secure-video'),
+    )
+  cached.addService(hapNodejs.Service.ContactSensor)
+  const state = () =>
+    serviceOf(cached._associatedHAPAccessory, hapNodejs.Service.ContactSensor)
+      .getCharacteristic(hapNodejs.Characteristic.ContactSensorState)
+      .handleGetRequest()
+  const pending: { answer?: (locations: object[]) => void } = {}
+  const { platform } = platformWith([], [cached], {
+    getLocations: () => new Promise((resolve) => (pending.answer = resolve)),
+    config: { automaticSessionRefresh: true, sessionRefreshSensor: true },
+  })
+
+  const connecting = platform.connectWithRetry()
+  t.mock.timers.tick(CONNECT_GRACE_MS)
+  await assert.rejects(state, noResponse)
+
+  // Without sending HomeKit an event for it (a doorbell's would be a press).
+  const changes: unknown[] = []
+  serviceOf(cached._associatedHAPAccessory, hapNodejs.Service.ContactSensor)
+    .getCharacteristic(hapNodejs.Characteristic.ContactSensorState)
+    .on(hapNodejs.CharacteristicEventTypes.CHANGE, (change) => changes.push(change))
+  assert.ok(pending.answer)
+  pending.answer([fakeLocation('Home', async () => [contactSensor('good', 'Door', location)])])
+  await connecting
+  assert.equal(await state(), hapNodejs.Characteristic.ContactSensorState.CONTACT_DETECTED)
+  assert.deepEqual(changes, [])
+})
+
 test('a quick connection leaves cached accessories alone', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const location = fakeRingLocation(),
@@ -486,4 +621,64 @@ test('shutting down disconnects from Ring and shuts down the cameras', async () 
   events.shutdown()
   assert.equal(calls.disconnects, 1)
   assert.equal(cameraShutDown, true, 'cameras are shut down too')
+})
+
+test("hideDeviceIds also takes homebridge-ring's id for a Ring Intercom Video", async () => {
+  const intercom = new RingIntercom(
+    fake<ConstructorParameters<typeof RingIntercom>[0]>({
+      id: 7,
+      kind: 'intercom_handset_video',
+      description: 'Front Gate',
+      subscribed: true,
+      settings: {},
+    }),
+    fake<ConstructorParameters<typeof RingIntercom>[1]>({ request: async () => ({}) }),
+  )
+  const location = { ...fakeLocation('Home', async () => []), intercoms: [intercom] }
+  for (const [label, hidden, expectCreated] of [
+    ['not hidden', [], 1],
+    ["homebridge-ring's id", [hapNodejs.uuid.generate('7')], 0],
+    ["this plugin's id", [hapNodejs.uuid.generate('7intercam')], 0],
+  ] as const) {
+    const { platform } = platformWith([location], [], { config: { hideDeviceIds: hidden } })
+    let created = 0
+    internals<{ accessoryFactory: () => unknown }>(platform).accessoryFactory = () => () => {
+      created++
+    }
+    await platform.connectWithRetry()
+    assert.equal(created, expectCreated, label)
+  }
+})
+
+test("with externalCameraIdSalt, homebridge-ring's unsalted camera id in hideDeviceIds doesn't hide the camera", async () => {
+  // The salt keeps the camera apart from the id homebridge-ring gives it; a hide list may hold
+  // that id on purpose (an existing setup with the salt set), so it must not start hiding it.
+  const camera = ringCameraFor(9)
+  const location = { ...fakeLocation('Home', async () => []), cameras: [camera] }
+  for (const [label, hidden, expectCreated] of [
+    ['not hidden', [], 1],
+    ["homebridge-ring's unsalted id", [hapNodejs.uuid.generate('9camera')], 1],
+    ["this plugin's salted id", [hapNodejs.uuid.generate('9camera-salt1')], 0],
+  ] as const) {
+    const { platform } = platformWith([location], [], {
+      config: { hideDeviceIds: hidden, externalCameraIdSalt: 'salt1' },
+    })
+    let created = 0
+    internals<{ accessoryFactory: () => unknown }>(platform).accessoryFactory = () => () => {
+      created++
+    }
+    await platform.connectWithRetry()
+    assert.equal(created, expectCreated, label)
+  }
+  camera.disconnect()
+})
+
+test('an invalid hksvLiveViewers or motionClearSeconds is logged once at start; valid ones are not', () => {
+  const bad = platformWith([], [], { config: { hksvLiveViewers: 'lots', motionClearSeconds: -5 } })
+  assert.deepEqual(bad.log.warnings, [
+    'hksvLiveViewers "lots" is not valid; using 1 for cameras with HKSV',
+    'motionClearSeconds -5 is not valid; using 30',
+  ])
+  const good = platformWith([], [], { config: { hksvLiveViewers: 3, motionClearSeconds: 16.1 } })
+  assert.deepEqual(good.log.warnings, [])
 })

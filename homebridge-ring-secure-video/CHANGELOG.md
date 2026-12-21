@@ -1,5 +1,31 @@
 # homebridge-ring-secure-video
 
+## 1.3.0 (2026-12-21)
+
+Merged upstream homebridge-ring-secure-video 1.6.1 (from 1.5.1). Upstream changes:
+https://github.com/zmanuel1234/homebridge-ring-secure-video/blob/v1.6.1/CHANGELOG.md
+
+Upstream 1.6.0 and 1.6.1 now do what three of the fork's changes did, so the fork's code for
+them is gone and upstream's is used:
+
+- `src/camera-source.ts`, Intercom Video snapshot: took upstream's snapshot from the stream
+  (frame on a ring, HomeKit's event waits at most 6 s, "Someone Rang" image when no frame comes,
+  the call stays open 20 s for the HKSV recording). It replaces the fork's live frame from the
+  pre-warmed call (1.0.4+fix.1). `test/live-frame-snapshot.test.ts` is removed; upstream's
+  `test/stream-snapshot.test.ts` covers it.
+- `src/camera-source.ts`, live views: took upstream's setting `hksvLiveViewers` (1 by default)
+  and its talk-back from one viewer at a time. It replaces the fork's fixed two live views and
+  `claimReturnAudio` (1.1.3). For two live views as before, set `hksvLiveViewers` to 2. The
+  fork's test for return audio in `test/live-session.test.ts` is removed (upstream's
+  `test/camera-settings.test.ts` covers it); its test for two live views stays.
+- `src/intercom.ts`, one ring: took upstream's check that counts a press from push and poll
+  within 15 s once. It replaces the fork's 30 s throttle (1.0.4+fix.1). The pre-warm and
+  `hasPreWarmedCall` are gone upstream (the ring's snapshot opens the call now).
+  `test/intercom.test.ts`: the fork's push-and-poll test is removed, upstream has its own.
+- `src/intercom.ts`, kept the fork's `hideIntercomAutoOpenSwitch` around upstream's auto-open
+  switch, and its test.
+- ring-client-api 15.0.0 and werift 0.29.3 (upstream).
+
 ## 1.2.0 (2026-11-30)
 
 Merged upstream homebridge-ring-secure-video 1.5.1 (from 1.0.4). Upstream changes:
