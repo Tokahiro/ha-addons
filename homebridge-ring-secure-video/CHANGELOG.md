@@ -24,7 +24,9 @@ them is gone and upstream's is used:
   `test/intercom.test.ts`: the fork's push-and-poll test is removed, upstream has its own.
 - `src/intercom.ts`, kept the fork's `hideIntercomAutoOpenSwitch` around upstream's auto-open
   switch, and its test.
-- ring-client-api 15.0.0 and werift 0.29.3 (upstream).
+- ring-client-api 15.0.0 and werift 0.29.3 (upstream). `package-lock.json` is upstream's 1.6.1
+  lockfile with the fork's name and version.
+- README: removed the fork's sentence on two live views with HKSV (see `hksvLiveViewers`).
 
 ## 1.2.0 (2026-11-30)
 
