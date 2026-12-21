@@ -90,10 +90,15 @@ if (src.includes("hamh_raumtyp patch")) {
 // Optional vacuum-only mode: without cleaning-mode options and mop
 // intensities the hub offers only Vacuum and fan-speed modes, and never
 // changes the cleaning-mode select. The robot keeps its own setting.
-const cleanModeSig =
-  "function createVacuumRvcCleanModeServer(_attributes, fanSpeedList, mopIntensityList, cleaningModeOptions, customFanSpeedTags) {";
-if (src.split(cleanModeSig).length !== 2) {
-  throw new Error("createVacuumRvcCleanModeServer signature not found once");
+// Match the function by name: its parameter list changes between releases.
+const cleanModeSigs = [...src.matchAll(/function createVacuumRvcCleanModeServer\(([^)]*)\) \{/g)];
+if (cleanModeSigs.length !== 1) {
+  throw new Error(`createVacuumRvcCleanModeServer: expected 1, found ${cleanModeSigs.length}`);
+}
+const cleanModeSig = cleanModeSigs[0][0];
+const cleanModeParams = cleanModeSigs[0][1].split(",").map((p) => p.trim());
+for (const p of ["mopIntensityList", "cleaningModeOptions"]) {
+  if (!cleanModeParams.includes(p)) throw new Error(`createVacuumRvcCleanModeServer: parameter ${p} not found`);
 }
 src = src.replace(
   cleanModeSig,

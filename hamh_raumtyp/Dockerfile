@@ -1,4 +1,4 @@
-FROM ghcr.io/riddix/home-assistant-matter-hub-addon:2.1.0
+FROM ghcr.io/riddix/home-assistant-matter-hub-addon:2.1.1
 
 COPY patch.mjs /patch.mjs
 RUN set -e \
