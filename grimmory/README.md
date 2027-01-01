@@ -6,6 +6,7 @@ A library for your books and comics in Home Assistant. This add-on packs
 ![The page All Books in Grimmory, with ten covers](https://raw.githubusercontent.com/Tokahiro/ha-addons/main/docs/images/grimmory.png)
 
 *Grimmory with a test library. The covers are drawn for it.*
+
 ## Features
 
 These come from Grimmory:
