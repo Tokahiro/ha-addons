@@ -1,0 +1,19 @@
+{
+  "bridge": {
+    "name": "Ring Secure Video",
+    "username": "AA:BB:CC:DD:EE:FF",
+    "port": 51826,
+    "pin": "031-45-154"
+  },
+  "description": "Local Homebridge for npm run watch",
+  "plugins": [
+    "homebridge-ring-secure-video"
+  ],
+  "platforms": [
+    {
+      "name": "homebridge-ring-secure-video",
+      "platform": "Ring Secure Video"
+    }
+  ],
+  "accessories": []
+}

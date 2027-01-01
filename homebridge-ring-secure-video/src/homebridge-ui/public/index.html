@@ -1,0 +1,547 @@
+<style>
+  /* Tabs as in Homebridge's own plugin window (the same as in the Comelit plugin): the active one filled. */
+  .nav-tabs { --bs-nav-tabs-border-width: 0; gap: 0.25rem; }
+  .nav-tabs .nav-link { color: inherit; border-radius: 0.375rem; }
+  .nav-tabs .nav-link:not(.active) { opacity: 0.75; }
+  .nav-tabs .nav-link.active { background-color: #efefef; color: inherit; }
+  body.dark-mode .nav-tabs .nav-link.active { background-color: #2b2b2b; color: #fff; }
+  body.dark-mode .form-control { background-color: #242424; border-color: #242424; color: #fff; }
+  .device-row { border-bottom: 1px solid rgba(128, 128, 128, 0.25); }
+  .device-row code { word-break: break-all; }
+  .device-row .kind { opacity: 0.85; }
+  .device-row .tail { font-weight: 700; }
+  .dev-note { opacity: 0.85; }
+</style>
+
+<ul id="ring-tabs" class="nav nav-tabs mb-3 d-none" role="tablist">
+  <li class="nav-item" role="presentation"><button type="button" class="nav-link active" id="tabSettings" role="tab" aria-selected="true">Settings</button></li>
+  <li class="nav-item" role="presentation"><button type="button" class="nav-link" id="tabDevices" role="tab" aria-selected="false" aria-controls="paneDevices">Devices</button></li>
+</ul>
+
+<div id="paneDevices" class="d-none" role="tabpanel" tabindex="0" aria-labelledby="tabDevices">
+  <div class="card mb-3">
+    <div class="card-body">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <h5 class="card-title mb-0 me-auto">Ring devices</h5>
+        <button type="button" class="btn btn-elegant btn-sm" id="devRefresh">Refresh the list</button>
+      </div>
+      <p class="small mb-2" style="opacity: 0.85">
+        The devices the plugin found when it last started, with the ID the log shows (the one
+        <em>Hide Devices</em> takes). To pass a motion sensor's, camera's or doorbell's motion to another
+        plugin, set that plugin's socket under <em>Pass Motion to Another Plugin</em> on the Settings tab,
+        then add the name of one of its <em>motion inputs</em> under the device. Each change
+        is saved at once, together with any unsaved changes on the Settings tab. Restart the Ring bridge
+        afterwards.
+      </p>
+      <div id="devList" class="small"></div>
+    </div>
+  </div>
+</div>
+
+<button id="ring-new-token" type="button" class="btn btn-elegant btn-sm m-0" style="display: none">
+  <svg xmlns="http://www.w3.org/2000/svg" width="12px" height="12px" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+<path d="M21 12C21 16.9706 16.9706 21 12 21C9.69494 21 7.59227 20.1334 6 18.7083L3 16M3 12C3 7.02944 7.02944 3 12 3C14.3051 3 16.4077 3.86656 18 5.29168L21 8M3 21V16M3 16H8M21 3V8M21 8H16" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+  Generate New Refresh Token
+</button>
+
+<h4
+  id="ring-link-account-header"
+  class="text-center primary-text mb-3"
+  style="display: none"
+>
+  Link Ring Account
+</h4>
+
+<script type="module">
+  const { homebridge } = window
+  const newTokenButton = document.getElementById('ring-new-token')
+  const linkAccountHeader = document.getElementById('ring-link-account-header')
+
+  if (!newTokenButton) {
+    homebridge.toast.error('no ring-new-token element found!')
+    throw new Error('no ring-new-token element found!')
+  }
+
+  if (!linkAccountHeader) {
+    homebridge.toast.error('no ring-link-account-header element found!')
+    throw new Error('no ring-link-account-header element found!')
+  }
+
+  newTokenButton.addEventListener('click', () => {
+    showLoginForm()
+  })
+
+  /**
+   * Render the correct form, based on whether we have an existing refresh token
+   */
+  async function renderForm() {
+    const [config] = await homebridge.getPluginConfig()
+    const needToken = !config?.refreshToken
+
+    homebridge.hideSpinner()
+
+    if (needToken) {
+      showLoginForm()
+    } else {
+      showStandardForm()
+    }
+  }
+  renderForm()
+
+  /**
+   * @param {string} refreshToken
+   */
+  async function setRefreshToken(refreshToken) {
+    const [config, ...otherConfigs] = await homebridge.getPluginConfig()
+    await homebridge.updatePluginConfig([
+      { ...config, refreshToken },
+      ...otherConfigs,
+    ])
+    homebridge.toast.success('Refresh Token Updated', 'Ring Login Successful')
+    showStandardForm()
+  }
+
+  const tabsBar = document.getElementById('ring-tabs')
+  const paneDevices = document.getElementById('paneDevices')
+  let tab = 'settings'
+
+  /** The Settings tab (the normal form) or the Devices tab. Only once signed in to Ring. */
+  function showTab(which) {
+    tab = which
+    document.getElementById('tabSettings')?.classList.toggle('active', which === 'settings')
+    document.getElementById('tabDevices')?.classList.toggle('active', which === 'devices')
+    document.getElementById('tabSettings')?.setAttribute('aria-selected', String(which === 'settings'))
+    document.getElementById('tabDevices')?.setAttribute('aria-selected', String(which === 'devices'))
+    paneDevices?.classList.toggle('d-none', which !== 'devices')
+    if (which === 'devices') {
+      newTokenButton?.style.setProperty('display', 'none')
+      homebridge.hideSchemaForm()
+      loadDevices()
+    } else {
+      newTokenButton?.style.setProperty('display', 'block')
+      homebridge.showSchemaForm()
+    }
+  }
+  document.getElementById('tabSettings')?.addEventListener('click', () => showTab('settings'))
+  document.getElementById('tabDevices')?.addEventListener('click', () => showTab('devices'))
+  document.getElementById('devRefresh')?.addEventListener('click', () => loadDevices())
+
+  /** An element with text (never markup: names come from Ring). */
+  function el(tag, text, className) {
+    const node = document.createElement(tag)
+    if (text !== undefined) node.textContent = text
+    if (className) node.className = className
+    return node
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      // Homebridge's settings frame may not allow the clipboard: select it in a field instead
+      const field = document.createElement('textarea')
+      field.value = text
+      document.body.appendChild(field)
+      field.select()
+      let done = false
+      try {
+        done = document.execCommand('copy')
+      } catch {
+        done = false
+      }
+      field.remove()
+      if (!done) {
+        homebridge.toast.warning('Select the ID and copy it by hand.', 'Copy')
+        return
+      }
+    }
+    homebridge.toast.success('Copied the ID.')
+  }
+
+  /**
+   * The motionForward lines of one device: by its ID, or by its name when no other device has that
+   * name (two sensors can be called the same, and a line by name could belong to either).
+   */
+  function linesOf(forward, device, names) {
+    const id = String(device.id).trim().toLowerCase()
+    const name = String(device.name).trim().toLowerCase()
+    const byName = name && (names.get(name) ?? 0) === 1
+    return (Array.isArray(forward) ? forward : []).filter((l) => {
+      if (!l || typeof l !== 'object') return false
+      const line = String(l.device ?? '').trim().toLowerCase()
+      return line === id || (byName && line === name)
+    })
+  }
+
+  /** The motionForward lines no listed device matches (a device that is gone, or a name that matches nothing). */
+  function orphanLines(forward, devices, names) {
+    return (Array.isArray(forward) ? forward : []).filter(
+      (l) => l && typeof l === 'object' && !devices.some((d) => linesOf([l], d, names).length),
+    )
+  }
+
+  /**
+   * Writes the inputs of one device: its lines are replaced by one line per name (a name once, upper or lower case
+   * alike). The lines of other devices are left exactly as they are.
+   */
+  async function saveForward(device, inputs, names) {
+    const [config, ...others] = await homebridge.getPluginConfig()
+    if (!config) throw new Error('The plugin has no settings to save to yet.')
+    const mine = linesOf(config.motionForward, device, names)
+    const rest = (Array.isArray(config.motionForward) ? config.motionForward : []).filter((l) => !mine.includes(l))
+    const seen = new Set()
+    const added = []
+    for (const raw of inputs) {
+      const name = String(raw ?? '').trim()
+      if (name && !seen.has(name.toLowerCase())) {
+        seen.add(name.toLowerCase())
+        added.push({ device: device.id, input: name })
+      }
+    }
+    await homebridge.updatePluginConfig([{ ...config, motionForward: [...rest, ...added] }, ...others])
+    await homebridge.savePluginConfig()
+  }
+
+  /** Removes one line (given as the object in the settings), for a device the list does not know. */
+  async function removeLine(line) {
+    const [config, ...others] = await homebridge.getPluginConfig()
+    if (!config) throw new Error('The plugin has no settings to save to yet.')
+    const forward = Array.isArray(config.motionForward) ? config.motionForward : []
+    const left = forward.filter(
+      (l) => !(l && String(l.device ?? '') === String(line.device ?? '') && String(l.input ?? '') === String(line.input ?? '')),
+    )
+    await homebridge.updatePluginConfig([{ ...config, motionForward: left }, ...others])
+    await homebridge.savePluginConfig()
+  }
+
+  let busy = false
+  let loadSeq = 0
+
+  /**
+   * Runs a save, with a toast for the result (fixed titles: a name from Ring never goes into Homebridge's own messages).
+   * One at a time: the whole list is locked meanwhile, since each row's buttons act on the list as it was drawn.
+   * `focusId`: the device whose Add box gets the cursor back after the list is drawn again.
+   */
+  async function saving(work, okText, focusId) {
+    if (busy) return
+    busy = true
+    const box = document.getElementById('devList')
+    box?.querySelectorAll('button, input').forEach((n) => {
+      n.disabled = true
+    })
+    try {
+      await work()
+      homebridge.toast.success(okText, 'Motion forwarding')
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.error(e)
+      homebridge.toast.error('Could not save the setting. See the browser console.', 'Motion forwarding')
+    }
+    busy = false
+    await loadDevices({ quiet: true, focusId })
+  }
+
+  /** What Ring calls the device kind, in words (the raw word stays in the tooltip). */
+  function kindWords(kind) {
+    const k = String(kind || '').toLowerCase()
+    if (k.startsWith('doorbell')) return 'Doorbell'
+    if (k.includes('camera') || k.startsWith('cocoa') || k.startsWith('stickup') || k.startsWith('spotlight') || k.startsWith('floodlight')) return 'Camera'
+    if (k === 'sensor.motion' || k.includes('motion')) return 'Motion sensor'
+    if (k === 'sensor.contact') return 'Contact sensor'
+    if (k.startsWith('hub')) return 'Base station'
+    if (k.includes('keypad')) return 'Keypad'
+    if (k.includes('range-extender')) return 'Range extender'
+    if (k.includes('siren')) return 'Siren'
+    return String(kind || 'Device')
+  }
+
+  function deviceRow(device, forward, names) {
+    const row = el('div', undefined, 'device-row py-2')
+    const top = el('div', undefined, 'd-flex flex-wrap align-items-baseline gap-2')
+    top.append(el('strong', device.name || '(no name)'))
+    const kind = el('span', kindWords(device.kind), 'kind')
+    kind.title = String(device.kind || '')
+    top.append(kind)
+    top.append(el('span', device.hidden ? 'Hidden' : 'In HomeKit', device.hidden ? 'badge bg-secondary' : 'badge bg-success'))
+    const sameName = names.get(String(device.name).trim().toLowerCase()) ?? 0
+    if (sameName > 1) top.append(el('span', `${sameName} devices have this name: tell them apart by the end of the ID`, 'small dev-note'))
+    row.append(top)
+
+    const idLine = el('div', undefined, 'd-flex flex-wrap align-items-center gap-2 mt-1')
+    const code = el('code')
+    const id = String(device.id)
+    code.append(document.createTextNode(id.slice(0, -4)), el('span', id.slice(-4), 'tail'))
+    code.style.userSelect = 'all'
+    idLine.append(code)
+    const copy = el('button', 'Copy ID', 'btn btn-elegant btn-sm')
+    copy.type = 'button'
+    copy.addEventListener('click', () => copyText(device.id))
+    idLine.append(copy)
+    row.append(idLine)
+
+    if (!device.motion) {
+      row.append(el('div', 'This device has no motion to pass on.', 'small dev-note mt-1'))
+      return row
+    }
+    const mine = linesOf(forward, device, names)
+    const current = mine.map((l) => String(l.input ?? '')).filter((n) => n.trim())
+    const box = el('div', undefined, 'mt-2')
+    box.append(
+      el(
+        'div',
+        current.length ? "Its motion goes to these motion inputs:" : "Its motion isn't passed on yet.",
+        'small dev-note',
+      ),
+    )
+    for (const name of current) {
+      const line = el('div', undefined, 'd-flex flex-wrap align-items-center gap-2 mt-1')
+      line.append(el('span', `\u201c${name}\u201d`))
+      const remove = el('button', 'Remove', 'btn btn-elegant btn-sm')
+      remove.type = 'button'
+      remove.setAttribute('aria-label', `Stop passing the motion of ${device.name} (ID ending ${id.slice(-4)}) to ${name}`)
+      remove.addEventListener('click', () =>
+        saving(() => saveForward(device, current.filter((n) => n !== name), names), 'Saved. Restart the Ring bridge for it to take effect.', String(device.id)),
+      )
+      line.append(remove)
+      box.append(line)
+    }
+    const add = el('div', undefined, 'd-flex flex-wrap align-items-center gap-2 mt-1')
+    const field = document.createElement('input')
+    field.type = 'text'
+    field.maxLength = 100
+    field.className = 'form-control form-control-sm w-auto'
+    field.placeholder = 'Name of the motion input, e.g. Hallway Ring'
+    field.dataset.deviceId = id
+    field.setAttribute('aria-label', `Name of a motion input for ${device.name} (ID ending ${id.slice(-4)})`)
+    const save = el('button', 'Add', 'btn btn-primary btn-sm')
+    save.type = 'button'
+    save.setAttribute('aria-label', `Add the motion input for ${device.name} (ID ending ${id.slice(-4)})`)
+    const go = () => {
+      if (busy) return
+      const name = field.value.trim()
+      if (!name) {
+        homebridge.toast.warning('Type the name of the motion input first.', 'Motion forwarding')
+        return
+      }
+      if ((Array.isArray(forward) ? forward.length : 0) >= 64) {
+        homebridge.toast.warning('At most 64 lines can be saved; remove one first.', 'Motion forwarding')
+        return
+      }
+      if (current.some((n) => n.toLowerCase() === name.toLowerCase())) {
+        homebridge.toast.warning('That input is in the list already.', 'Motion forwarding')
+        return
+      }
+      saving(() => saveForward(device, [...current, name], names), 'Saved. Restart the Ring bridge for it to take effect.', String(device.id))
+    }
+    save.addEventListener('click', go)
+    field.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        go()
+      }
+    })
+    add.append(field, save)
+    box.append(add)
+    row.append(box)
+    return row
+  }
+
+  /** The lines in the settings that belong to no listed device: shown (never lost), and removable. */
+  function orphanBox(lines) {
+    const box = el('div', undefined, 'py-2')
+    box.append(el('strong', 'Other motion lines in the settings'))
+    box.append(
+      el(
+        'p',
+        "These are not matched to one device in the list above (a device that is gone, a Ring ID, or a name that two devices share). They are kept as they are and may still work.",
+        'small dev-note mb-1',
+      ),
+    )
+    for (const l of lines) {
+      const line = el('div', undefined, 'd-flex flex-wrap align-items-center gap-2 mt-1')
+      line.append(el('span', `\u201c${String(l.device ?? '')}\u201d \u2192 \u201c${String(l.input ?? '')}\u201d`))
+      const remove = el('button', 'Remove', 'btn btn-elegant btn-sm')
+      remove.type = 'button'
+      remove.setAttribute('aria-label', `Remove the line from ${String(l.device ?? '')} to ${String(l.input ?? '')}`)
+      remove.addEventListener('click', () => saving(() => removeLine(l), 'Removed. Restart the Ring bridge for it to take effect.'))
+      line.append(remove)
+      box.append(line)
+    }
+    return box
+  }
+
+  async function loadDevices(options = {}) {
+    const box = document.getElementById('devList')
+    if (!box) return
+    const mine = ++loadSeq
+    if (!options.quiet) box.replaceChildren(el('p', 'Loading…'))
+    try {
+      const [config] = await homebridge.getPluginConfig()
+      const { list } = await homebridge.request('/devices')
+      if (mine !== loadSeq) return // a newer load is on its way
+      if (!list || !list.devices.length) {
+        box.replaceChildren(
+          el(
+            'p',
+            'No devices saved yet. Restart the Ring bridge, wait a minute, then click Refresh the list.',
+          ),
+        )
+        return
+      }
+      const names = new Map()
+      for (const d of list.devices) {
+        const key = String(d.name).trim().toLowerCase()
+        names.set(key, (names.get(key) ?? 0) + 1)
+      }
+      const rows = [...list.devices]
+        // The ones that can pass motion on first, then by name
+        .sort((a, b) => Number(b.motion) - Number(a.motion) || String(a.name ?? '').localeCompare(String(b.name ?? '')))
+        .map((d) => deviceRow(d, config?.motionForward, names))
+      const when = list.updated ? new Date(list.updated).toLocaleString() : ''
+      const notes = []
+      const socket = typeof config?.motionForwardSocket === 'string' ? config.motionForwardSocket.trim() : ''
+      const hasLines = Array.isArray(config?.motionForward) && config.motionForward.length > 0
+      const noSocket = socket || !hasLines
+        ? []
+        : [el('p', "No socket of another plugin is set (Pass Motion to Another Plugin, on the Settings tab), so motion isn't passed on yet.", 'alert alert-warning small mt-0 mb-2')]
+      const orphans = orphanLines(config?.motionForward, list.devices, names)
+      if (orphans.length) notes.push(orphanBox(orphans))
+      const motionCount = list.devices.filter((d) => d.motion).length
+      const countNote = el('p', `${list.devices.length} devices, ${motionCount} with motion that can be passed on.`, 'small dev-note mb-1')
+      if (list.partial) {
+        notes.push(el('p', 'A Ring location could not be set up at that start, so its devices are missing here. Restart the Ring bridge and click Refresh the list.', 'alert alert-warning small mt-2 mb-0'))
+      }
+      notes.push(el('p', when ? `Listed when the plugin started on ${when}.` : '', 'mt-2 mb-0 dev-note'))
+      box.replaceChildren(...noSocket, countNote, ...rows, ...notes)
+      if (options.focusId) {
+        const again = [...box.querySelectorAll('input[data-device-id]')].find((n) => n.dataset.deviceId === options.focusId)
+        again?.focus()
+      }
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.error(e)
+      box.replaceChildren(el('p', `Could not read the device list: ${e instanceof Error ? e.message : String(e)}`))
+    }
+  }
+
+  function showStandardForm() {
+    tabsBar?.classList.remove('d-none')
+    linkAccountHeader?.style.setProperty('display', 'none')
+    showTab(tab)
+  }
+
+  function showLoginForm() {
+    // Hide the standard form
+    tabsBar?.classList.add('d-none')
+    paneDevices?.classList.add('d-none')
+    newTokenButton?.style.setProperty('display', 'none')
+    linkAccountHeader?.style.setProperty('display', 'block')
+    homebridge.hideSchemaForm()
+
+    // Create a new login form
+    const form = homebridge.createForm(
+      {
+        schema: {
+          type: 'object',
+          properties: {
+            email: {
+              title: 'Email',
+              type: 'string',
+              'x-schema-form': {
+                type: 'email',
+              },
+              required: true,
+            },
+            password: {
+              title: 'Password',
+              type: 'string',
+              'x-schema-form': {
+                type: 'password',
+              },
+              required: true,
+            },
+          },
+        },
+      },
+      {},
+      'Log In',
+    )
+
+    form.onSubmit(async ({ email, password }) => {
+      homebridge.showSpinner()
+
+      try {
+        /** @type {{ codePrompt: string } | { refreshToken: string }} */
+        const response = await homebridge.request('/send-code', {
+          email,
+          password,
+        })
+
+        if ('refreshToken' in response) {
+          // didn't need 2fa, return token without asking for code
+          setRefreshToken(response.refreshToken)
+        } else {
+          // Need a token, so show the token form
+          showTokenForm({
+            email,
+            password,
+            codePrompt: response.codePrompt,
+          })
+        }
+      } catch (/** @type {any} */ e) {
+        // eslint-disable-next-line no-console
+        console.error(e)
+        homebridge.toast.error(e.message, 'Ring Login Failed')
+      } finally {
+        homebridge.hideSpinner()
+      }
+    })
+  }
+
+  /**
+   * @param {{ email: string, password: string, codePrompt: string }} loginInfo
+   */
+  function showTokenForm(loginInfo) {
+    const form = homebridge.createForm(
+      {
+        schema: {
+          type: 'object',
+          properties: {
+            code: {
+              title: 'Code',
+              type: 'string',
+              required: true,
+              description: loginInfo.codePrompt,
+            },
+          },
+        },
+      },
+      {},
+      'Link Account',
+      'Change Email',
+    )
+
+    form.onSubmit(async ({ code }) => {
+      homebridge.showSpinner()
+
+      try {
+        const { refreshToken } = await homebridge.request('/token', {
+          email: loginInfo.email,
+          password: loginInfo.password,
+          code,
+        })
+
+        setRefreshToken(refreshToken)
+      } catch (/** @type {any} */ e) {
+        // eslint-disable-next-line no-console
+        console.error(e)
+        homebridge.toast.error(e.message, 'Failed to Link Account')
+      } finally {
+        homebridge.hideSpinner()
+      }
+    })
+
+    form.onCancel(() => showLoginForm())
+  }
+</script>
