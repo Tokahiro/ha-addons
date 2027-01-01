@@ -1,11 +1,10 @@
 name: "Grimmory"
 slug: "grimmory"
-version: "3.5.0"  # add-on version (not the Grimmory image tag)
+version: "3.5.0.1"  # Grimmory version, plus a fourth number for changes to the add-on only
 description: "Self-hosted book & comic library powered by Grimmory (community fork of Booklore)."
 url: "https://github.com/Tokahiro/ha-addons/tree/main/grimmory"
 arch:
   - aarch64
-  - armv7
   - amd64
 startup: application
 
@@ -13,6 +12,7 @@ startup: application
 ingress: true
 ingress_port: 6060
 ingress_entry: "/"
+ingress_stream: true  # without it, uploads in the sidebar stop at 16 MB
 panel_icon: "mdi:book-open-variant"
 panel_title: "Grimmory"
 

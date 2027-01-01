@@ -50,7 +50,8 @@ main() {
   export DATABASE_URL="jdbc:mariadb://${DB_HOST}:${DB_PORT}/${db_name}"
   export DATABASE_USERNAME="${DB_USER}"
   export DATABASE_PASSWORD="${DB_PASS}"
-  export GRIMMORY_PORT=6060
+  # nginx listens on 6060 and passes requests on to this port.
+  export SERVER_PORT=8080
 
   local lib_paths
   lib_paths=$(grimmory::mounts::library_paths)

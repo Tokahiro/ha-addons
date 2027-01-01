@@ -52,7 +52,7 @@ def read_current_versions(root: Path):
     if config_path.exists():
         txt = config_path.read_text(encoding="utf-8")
         m = re.search(
-            r'(?m)^\s*version:\s*["\']?(\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.\-]+)?)["\']?',
+            r'(?m)^\s*version:\s*["\']?(\d+\.\d+\.\d+(?:\.\d+)?(?:[-+][A-Za-z0-9.\-]+)?)["\']?',
             txt,
         )
         if m:
@@ -90,11 +90,11 @@ def update_files(root: Path, tag_with_v: str, tag_no_v: str):
     ):
         changed.append(str(build_path.relative_to(root)))
 
-    # grimmory/config.yaml (version: "X.Y.Z"); do not alter 'homeassistant' key
+    # grimmory/config.yaml (version: "X.Y.Z" or "X.Y.Z.N"); do not alter 'homeassistant' key
     config_path = root / "grimmory" / "config.yaml"
     if replace_in_file(
         config_path,
-        r'(?m)^(\s*version:\s*["\']?)(\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.\-]+)?)(["\']?)',
+        r'(?m)^(\s*version:\s*["\']?)(\d+\.\d+\.\d+(?:\.\d+)?(?:[-+][A-Za-z0-9.\-]+)?)(["\']?)',
         r"\g<1>" + tag_no_v + r"\g<3>",
     ):
         changed.append(str(config_path.relative_to(root)))

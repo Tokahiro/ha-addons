@@ -3,11 +3,6 @@
 A library for your books and comics in Home Assistant. This add-on packs
 [Grimmory](https://github.com/grimmory-tools/grimmory), which continues Booklore.
 
-> [!WARNING]
-> The add-on does not start at the moment: the start command is missing, and two programs in it want
-> the same port. The page in the sidebar would stay empty too. I checked this with Grimmory 3.5.0 in
-> January 2027. The rest of this page is for the time after the repair.
-
 ## Features
 
 These come from Grimmory:
@@ -27,8 +22,8 @@ drives.
    `databases`, and start it. Grimmory needs this database and does not create it.
 2. Add this repository and install Grimmory, as in
    [Installation](https://github.com/Tokahiro/ha-addons#installation) in the main README.
-3. Start Grimmory, open it on port 6060 of your Home Assistant, and create the first account. This
-   account belongs to Grimmory. Your Home Assistant login does not work there.
+3. Start Grimmory, open it in the sidebar, and create the first account. This account belongs to
+   Grimmory. Your Home Assistant login does not work there.
 
 > [!IMPORTANT]
 > Port 6060 is open in your home network by default. Until you create the first account, anyone in
@@ -51,6 +46,12 @@ mounts:
 
 The drive then shows up in Grimmory under `/mnt`, for example as `/mnt/MyBooks` or `/mnt/sdc1`.
 Labels are safer, because a device path can change after a restart.
+
+### Reading apps, Kobo and KOReader
+
+Devices reach Grimmory on port 6060 of your Home Assistant, not through the sidebar. To set one up,
+open Grimmory on that port in the browser, because the addresses in its settings are wrong in the
+sidebar. Sign-in through OIDC works only on that port too.
 
 ### Options
 
