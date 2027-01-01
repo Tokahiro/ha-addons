@@ -7,6 +7,10 @@ packs [the work of others](#license) and adds what I was missing.
 
 Home Assistant now calls add-ons "apps". Both words mean the same here.
 
+![Three tiles: book covers in Grimmory, a floor plan with a robot vacuum in the kitchen, and the Auto Open switch before and after hiding it](docs/images/add-ons.png)
+
+*What is in this repository. The book covers are drawn for a test library.*
+
 ## Add-ons
 
 - [Grimmory](grimmory/README.md) is a library for books and comics, with covers, a reader in the
