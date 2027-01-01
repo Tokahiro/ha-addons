@@ -8,6 +8,10 @@ A library for your books and comics in Home Assistant. This add-on packs
 > the same port. The page in the sidebar would stay empty too. I checked this with Grimmory 3.5.0 in
 > January 2027. The rest of this page is for the time after the repair.
 
+![The page All Books in Grimmory, with ten covers](https://raw.githubusercontent.com/Tokahiro/ha-addons/main/docs/images/grimmory.png)
+
+*Grimmory with a test library. The covers are drawn for it.*
+
 ## Features
 
 These come from Grimmory:

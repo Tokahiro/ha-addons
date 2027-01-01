@@ -20,6 +20,10 @@ zmanuel1234.
 - A switch or sensor that you hide leaves Apple Home at the next start. In the original, it can take
   one start more
 
+![Tiles for a Ring Intercom, on the left with the Auto Open switch, on the right without it](https://raw.githubusercontent.com/Tokahiro/ha-addons/main/docs/images/ring.png)
+
+*A drawing of the tiles in Apple Home, with the switch and without it.*
+
 Everything else is the original, and its new versions come in after a weekly check. The
 [changelog](CHANGELOG.md) says which version is inside.
 

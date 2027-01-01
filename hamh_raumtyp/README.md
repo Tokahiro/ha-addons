@@ -12,6 +12,10 @@ It is a test build. In my test, "Sauge Küche" to Siri on an iPhone sent the vac
 only. A HomePod switched the kitchen lights instead. If you do not need rooms by voice, take the
 original.
 
+![A floor plan where the vacuum drives to the kitchen, next to the log lines with the area type of each room](https://raw.githubusercontent.com/Tokahiro/ha-addons/main/docs/images/matter-hub.png)
+
+*The plan is an example. The lines on the right are what the add-on writes to its log for these rooms.*
+
 ## Features
 
 - A Matter area type for each room whose name the add-on knows, or that is in your own list
