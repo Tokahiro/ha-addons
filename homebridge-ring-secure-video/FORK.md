@@ -55,6 +55,8 @@ uses the repository secret `NPM_TOKEN`.
 
 ## Upstream
 
+`README.md` is the fork's own. The weekly check does not merge upstream's README into it.
+
 `git diff <import commit> -- homebridge-ring-secure-video` gives the changes against 1.0.4 (the
 upstream merges are in it too: see the merge entries in `CHANGELOG.md`). To
 offer them upstream, apply them in a fork of the upstream repository with

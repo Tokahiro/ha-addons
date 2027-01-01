@@ -1,32 +1,73 @@
-# Tokahiro's Home Assistant Add-ons
+# ha-addons
 
-[![Add repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FTokahiro%2Fha-addons)
+[![lint](../../actions/workflows/lint.yml/badge.svg)](../../actions/workflows/lint.yml)
 
-Add-ons for Home Assistant OS and Home Assistant Supervised.
+I made these add-ons for my own Home Assistant. Everyone is free to use and change them. Each one
+packs [the work of others](#license) and adds what I was missing.
+
+Home Assistant now calls add-ons "apps". Both words mean the same here.
 
 ## Add-ons
 
-| Add-on | What it does |
-|---|---|
-| [Grimmory](grimmory/README.md) | Book and comic library with covers, metadata, a reader, OPDS for reading apps and one account per user. Works with USB, SATA, NVMe and SD storage. Grimmory is the community fork of the discontinued Booklore. |
-| [Matter Hub (area type test)](hamh_raumtyp/README.md) | Test build of Home-Assistant-Matter-Hub 2.1.0 that sets a Matter area type for vacuum rooms. |
+- [Grimmory](grimmory/README.md) is a library for books and comics, with covers, a reader in the
+  browser and an account for each person. **It does not start at the moment**
+- [Matter Hub (area type test)](hamh_raumtyp/README.md) tells Apple Home which room is the kitchen,
+  so that you can ask Siri to vacuum only there
 
-Not an add-on: [homebridge-ring-secure-video](homebridge-ring-secure-video/FORK.md) is a patched Homebridge plugin for Ring Intercom Video (one notification per ring, image in the notification).
+This repository also holds a plugin for Homebridge, which you install from npm and not from here:
 
-## Install
+- [homebridge-ring-secure-video](homebridge-ring-secure-video/README.md) brings the Ring Intercom
+  and other Ring devices into Apple Home. It is my copy of a plugin by zmanuel1234, with one more
+  setting
 
-1. Click the button above, or add the repository by hand:
-   **Settings** → **Add-ons** → **Add-on Store** → **⋮** → **Repositories**, then add `https://github.com/Tokahiro/ha-addons`.
-2. Install the add-on from the store.
-3. Read its **Documentation** tab, set the options you need and start it.
-   Both add-ons open from the sidebar.
+## Before you install
 
-## Support
+- I change the add-ons to fit my own home, so an update can change how one works. Make a backup
+  before you update
+- Home Assistant builds both add-ons on your device, so an installation takes longer than usual
+- There are no guarantees and no fixed times for answers. Report a bug in an add-on in the
+  [issues](../../issues), and a bug in Grimmory or Matter Hub itself to its own project
 
-This is a hobby project, maintained in spare time and without guarantees. Use it at your own risk.
-Report bugs and ideas in [GitHub Issues](https://github.com/Tokahiro/ha-addons/issues).
-For problems in an upstream app, use that app's repository; each add-on links to it.
+## Installation
+
+You need Home Assistant OS, on a 64-bit ARM device such as the Home Assistant Green, or on a PC with
+an Intel or AMD processor.
+
+1. Add this repository to Home Assistant:
+
+   [![Add repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FTokahiro%2Fha-addons)
+
+   The button asks for the address of your Home Assistant the first time. To add the repository by
+   hand, use `https://github.com/Tokahiro/ha-addons`.
+2. Open Settings > Apps > Install app, and choose the add-on.
+3. Read the README of the add-on before you start it. Both need a step or a setting first.
+
+## Updates and removal
+
+Updates show up in Home Assistant under Settings. A new version of Grimmory gets here by itself,
+without a test. For Matter Hub, a weekly check opens a pull request, and I merge it by hand.
+
+To remove an add-on, open it under Settings > Apps and choose Menu > Uninstall.
+
+## Documentation
+
+- [Options and troubleshooting of Grimmory](grimmory/DOCS.md)
+- [Changes of the Ring plugin](homebridge-ring-secure-video/CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security](SECURITY.md)
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE) for the files in this repository. The programs inside the add-ons have their own
+licenses:
+
+- Grimmory is [grimmory-tools/grimmory](https://github.com/grimmory-tools/grimmory), under
+  AGPL-3.0. It continues Booklore
+- Matter Hub is
+  [RiDDiX/home-assistant-matter-hub](https://github.com/RiDDiX/home-assistant-matter-hub), under
+  Apache-2.0. It continues the project of t0bst4r
+- The Ring plugin is a changed copy of
+  [zmanuel1234/homebridge-ring-secure-video](https://github.com/zmanuel1234/homebridge-ring-secure-video),
+  under [MIT](homebridge-ring-secure-video/LICENSE)
+
+This repository is not affiliated with Home Assistant, Apple or Ring.

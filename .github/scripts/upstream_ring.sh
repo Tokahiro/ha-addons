@@ -31,11 +31,12 @@ merge() {
 
   git fetch -q --no-tags "${url}" "refs/tags/${base}:refs/tags/up-${base}" "refs/tags/${latest}:refs/tags/up-${latest}"
   # package.json, package-lock.json and CHANGELOG.md are merged apart: name, version and changelog
-  # stay ours. Upstream dependabot, funding and issue forms do not belong in the fork folder. Its
-  # lint plugin, check scripts and workflows (.github/oxlint, .github/scripts, .github/workflows)
-  # do: the tests read them. GitHub does not run workflows from a subfolder.
+  # stay ours. README.md is left out: it is ours and links to upstream's. Upstream dependabot,
+  # funding and issue forms do not belong in the fork folder. Its lint plugin, check
+  # scripts and workflows (.github/oxlint, .github/scripts, .github/workflows) do: the tests read
+  # them. GitHub does not run workflows from a subfolder.
   patch=$(mktemp)
-  git diff --binary "up-${base}" "up-${latest}" -- . ':!.github/ISSUE_TEMPLATE' ':!.github/dependabot.yml' ':!.github/FUNDING.yml' ':!package.json' ':!package-lock.json' ':!CHANGELOG.md' > "${patch}"
+  git diff --binary "up-${base}" "up-${latest}" -- . ':!.github/ISSUE_TEMPLATE' ':!.github/dependabot.yml' ':!.github/FUNDING.yml' ':!package.json' ':!package-lock.json' ':!CHANGELOG.md' ':!README.md' > "${patch}"
   if [[ -s "${patch}" ]] && ! git apply --3way --directory="${dir}" "${patch}"; then
     conflicts=$(git diff --name-only --diff-filter=U)
     conflicts=${conflicts:-"git apply failed (see the workflow log)"}
@@ -128,7 +129,7 @@ $(cat "${m}/conflicts.txt")
 Upstream changes: ${url}/compare/${base}...${latest}
 
 Reproduce: fetch both tags, then
-\`git diff --binary <base> <latest> -- . ':!.github/ISSUE_TEMPLATE' ':!.github/dependabot.yml' ':!.github/FUNDING.yml' ':!package.json' ':!package-lock.json' ':!CHANGELOG.md' | git apply --3way --directory=${dir}\`.
+\`git diff --binary <base> <latest> -- . ':!.github/ISSUE_TEMPLATE' ':!.github/dependabot.yml' ':!.github/FUNDING.yml' ':!package.json' ':!package-lock.json' ':!CHANGELOG.md' ':!README.md' | git apply --3way --directory=${dir}\`.
 Merge package.json with \`.github/scripts/merge_package_json.mjs\`, raise the minor version, add a
 CHANGELOG entry (upstream's notes: \`.github/scripts/changelog.mjs upstream\`) and set \`base\` in \`.github/upstream.json\` to \`${latest}\`.
 EOF
