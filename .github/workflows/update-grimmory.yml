@@ -8,8 +8,7 @@ on:
     types: [upstream_release]
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: update-grimmory-version
@@ -18,6 +17,13 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      number: ${{ steps.cpr.outputs.pull-request-number }}
+      operation: ${{ steps.cpr.outputs.pull-request-operation }}
+      sha: ${{ steps.cpr.outputs.pull-request-head-sha }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -39,8 +45,15 @@ jobs:
 
       - name: Check for changes
         id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: chore/bump-grimmory-${{ steps.update.outputs.tag_with_v }}
         run: |
           if git diff --quiet; then
+            echo "changed=false" >> $GITHUB_OUTPUT
+          elif [ "$(gh pr list --head "$BRANCH" --state open --json number --jq length)" != 0 ]; then
+            # Its test failed on an earlier day. Leave it alone, there may be a fix on the branch.
+            echo "$BRANCH has an open pull request"
             echo "changed=false" >> $GITHUB_OUTPUT
           else
             echo "changed=true" >> $GITHUB_OUTPUT
@@ -68,18 +81,46 @@ jobs:
             grimmory
             automated
 
-      - name: Merge created PR via rebase
-        if: ${{ steps.cpr.outputs.pull-request-number != '' && steps.cpr.outputs.pull-request-operation == 'created' }}
+  test:
+    needs: update
+    if: needs.update.outputs.operation == 'created'
+    uses: ./.github/workflows/test-grimmory.yml
+    with:
+      ref: ${{ needs.update.outputs.sha }}
+
+  report:
+    needs: [update, test]
+    if: failure() && needs.test.result == 'failure'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Say on the pull request that the test failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ needs.update.outputs.number }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh pr comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body "@$GITHUB_REPOSITORY_OWNER The start test failed, so this version is not merged. Log: $RUN"
+
+  merge:
+    needs: [update, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Merge the pull request via rebase
         uses: actions/github-script@v7
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
-            const prNumber = parseInt('${{ steps.cpr.outputs.pull-request-number }}', 10);
+            const prNumber = parseInt('${{ needs.update.outputs.number }}', 10);
             const owner = context.repo.owner;
             const repo = context.repo.repo;
             let res;
             if (isNaN(prNumber)) {
-              core.info(`No pull request number to merge (value: '${{ steps.cpr.outputs.pull-request-number }}')`);
+              core.info(`No pull request number to merge (value: '${{ needs.update.outputs.number }}')`);
             } else {
               try {
                 core.info(`Attempting to merge PR #${prNumber} via rebase...`);
@@ -87,7 +128,8 @@ jobs:
                   owner,
                   repo,
                   pull_number: prNumber,
-                  merge_method: 'rebase'
+                  merge_method: 'rebase',
+                  sha: '${{ needs.update.outputs.sha }}'
                 });
                 core.info(`Merge response: ${JSON.stringify(res.data)}`);
               } catch (err) {

@@ -1,0 +1,57 @@
+name: Test Grimmory
+
+# Starts the add-on and uses it once. Runs for pull requests that change it, and from
+# update-grimmory.yml before a new version is merged. The code of Grimmory runs here, so the job
+# gets no write access.
+on:
+  pull_request:
+    paths:
+      - "grimmory/**"
+      - ".github/scripts/test_grimmory.*"
+      - ".github/workflows/test-grimmory.yml"
+      - ".github/workflows/update-grimmory.yml"
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to test
+        type: string
+        required: true
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    strategy:
+      fail-fast: false
+      matrix:
+        # The Home Assistant Green has an ARM processor.
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install the browser
+        run: |
+          npm install --no-save --no-package-lock --silent playwright@1.63.0
+          npx playwright install --with-deps --only-shell chromium
+
+      - name: Start the add-on and use it
+        run: .github/scripts/test_grimmory.sh
+
+      - name: Keep the screenshot of a failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-${{ matrix.runner }}
+          path: grimmory-test.png
+          if-no-files-found: ignore
