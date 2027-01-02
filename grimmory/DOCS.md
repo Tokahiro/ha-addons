@@ -4,15 +4,15 @@
 
 ## 🚀 Quick Start
 
-1. **Install** the Grimmory add-on from the Home Assistant store
-2. **Start** the add-on (it works with default settings!)
-3. **Open** Grimmory from your Home Assistant sidebar
+1. **Install** the MariaDB add-on, set a password, add `grimmory` under `databases` and start it
+2. **Install** the Grimmory add-on and start it
+3. **Open** Grimmory from your Home Assistant sidebar and create the first account
 4. **Add books** to your `/media` folder and enjoy!
 
 ## ⚙️ Configuration
 
 ### Basic Setup
-Most users don't need to change anything - Grimmory works great out of the box!
+With the MariaDB add-on and a database named `grimmory`, the defaults work.
 
 ```yaml
 # Default configuration (works for most users)
@@ -36,9 +36,9 @@ mounts:
 - 📍 Your drives appear in `/mnt/` (e.g., `/mnt/MyBooks`)
 
 ### Database
-Grimmory automatically finds and uses the MariaDB add-on for best performance.
+Grimmory needs MariaDB. It finds the MariaDB add-on by itself, but does not create the database.
 
-**Want to use a different database server?**
+**Want to use a different database server?** These options count only while the MariaDB add-on is not installed:
 ```yaml
 db_host: "your-database-server"
 db_user: "your-username"
@@ -49,10 +49,10 @@ db_password: "your-password"
 
 Use any OPDS-compatible app (like Moon+ Reader) to access your library:
 
-1. Open Grimmory in your browser
+1. Open Grimmory on port 6060 of your Home Assistant, not in the sidebar
 2. Find your OPDS URL in the settings
 3. Add it to your mobile reading app
-4. Use your Home Assistant login
+4. Use the OPDS user that you created in Grimmory's settings, not your Home Assistant login
 
 ## 🔄 Migrating from Booklore
 
@@ -60,10 +60,9 @@ Grimmory is forward-compatible with existing Booklore MariaDB databases. To migr
 
 1. **Back up** your Booklore database (recommended)
 2. **Install** the Grimmory add-on
-3. **Configure** `db_name` and `db_user` to match your existing Booklore values:
+3. **Configure** `db_name` to match your existing Booklore database:
    ```yaml
    db_name: "booklore"
-   db_user: "booklore"
    ```
 4. **Start** Grimmory — it auto-migrates the schema on first boot
 
@@ -80,7 +79,7 @@ The following options and environment variables were removed in this release:
   mounts:
     - "MyDrive"
   ```
-- **`BOOKLORE_PORT` / `BOOKLORE_LIBRARY_PATHS`** — these internal environment variable aliases have been removed. If you have custom scripts or integrations that read them, switch to `GRIMMORY_PORT` and `GRIMMORY_LIBRARY_PATHS`.
+- **`BOOKLORE_PORT` / `BOOKLORE_LIBRARY_PATHS`** — these internal environment variable aliases have been removed. If you have custom scripts or integrations that read them, switch to `SERVER_PORT` and `GRIMMORY_LIBRARY_PATHS`.
 
 ## 🔧 Troubleshooting
 
@@ -97,7 +96,6 @@ The following options and environment variables were removed in this release:
 - Try a different USB port or powered USB hub
 
 **Slow performance?**
-- Install the MariaDB add-on for better database performance
 - Use faster storage (SSD instead of old hard drive)
 
 ### Getting Help

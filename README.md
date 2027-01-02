@@ -14,7 +14,7 @@ Home Assistant now calls add-ons "apps". Both words mean the same here.
 ## Add-ons
 
 - [Grimmory](grimmory/README.md) is a library for books and comics, with covers, a reader in the
-  browser and an account for each person. **It does not start at the moment**
+  browser and an account for each person
 - [Matter Hub (area type test)](hamh_raumtyp/README.md) tells Apple Home which room is the kitchen,
   so that you can ask Siri to vacuum only there
 

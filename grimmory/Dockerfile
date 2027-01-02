@@ -17,3 +17,5 @@ RUN chmod +x /run.sh \
     && chmod +x /usr/local/lib/grimmory/*.sh
 
 ENTRYPOINT ["/run.sh"]
+# A new ENTRYPOINT clears the CMD of the base image. This is upstream's, run.sh passes it on.
+CMD ["java", "--enable-native-access=ALL-UNNAMED", "--enable-preview", "-jar", "/app/app.jar"]
