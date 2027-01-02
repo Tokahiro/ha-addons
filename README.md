@@ -48,8 +48,9 @@ an Intel or AMD processor.
 
 ## Updates and removal
 
-Updates show up in Home Assistant under Settings. A new version of Grimmory gets here by itself,
-without a test. For Matter Hub, a weekly check opens a pull request, and I merge it by hand.
+Updates show up in Home Assistant under Settings. A new version of Grimmory gets here by itself, if
+it starts and opens in the sidebar in an automatic test. For Matter Hub, a weekly check opens a pull
+request, and I merge it by hand.
 
 To remove an add-on, open it under Settings > Apps and choose Menu > Uninstall.
 
