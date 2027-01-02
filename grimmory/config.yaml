@@ -1,6 +1,6 @@
 name: "Grimmory"
 slug: "grimmory"
-version: "3.5.0.1"  # Grimmory version, plus a fourth number for changes to the add-on only
+version: "3.7.1"  # Grimmory version, plus a fourth number for changes to the add-on only
 description: "Self-hosted book & comic library powered by Grimmory (community fork of Booklore)."
 url: "https://github.com/Tokahiro/ha-addons/tree/main/grimmory"
 arch:
