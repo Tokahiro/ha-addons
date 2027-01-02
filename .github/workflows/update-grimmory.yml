@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: update-grimmory-version
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   update:
@@ -22,7 +22,6 @@ jobs:
       pull-requests: write
     outputs:
       number: ${{ steps.cpr.outputs.pull-request-number }}
-      operation: ${{ steps.cpr.outputs.pull-request-operation }}
       sha: ${{ steps.cpr.outputs.pull-request-head-sha }}
     steps:
       - name: Checkout
@@ -49,15 +48,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BRANCH: chore/bump-grimmory-${{ steps.update.outputs.tag_with_v }}
         run: |
+          # A version that failed once stays out until someone deals with it, also when its pull
+          # request is closed.
+          failed=$(gh pr list --head "$BRANCH" --state all --label not-merged --json number --jq length)
           if git diff --quiet; then
-            echo "changed=false" >> $GITHUB_OUTPUT
-          elif [ "$(gh pr list --head "$BRANCH" --state open --json number --jq length)" != 0 ]; then
-            # Its test failed on an earlier day. Leave it alone, there may be a fix on the branch.
-            echo "$BRANCH has an open pull request"
-            echo "changed=false" >> $GITHUB_OUTPUT
+            changed=false
+          elif [ "$failed" != 0 ]; then
+            echo "$BRANCH failed before, see its pull request"
+            changed=false
           else
-            echo "changed=true" >> $GITHUB_OUTPUT
+            changed=true
           fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
       - name: Create Pull Request
         id: cpr
@@ -83,25 +85,10 @@ jobs:
 
   test:
     needs: update
-    if: needs.update.outputs.operation == 'created'
+    if: needs.update.outputs.number != ''
     uses: ./.github/workflows/test-grimmory.yml
     with:
       ref: ${{ needs.update.outputs.sha }}
-
-  report:
-    needs: [update, test]
-    if: failure() && needs.test.result == 'failure'
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: write
-    steps:
-      - name: Say on the pull request that the test failed
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NUMBER: ${{ needs.update.outputs.number }}
-          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          gh pr comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body "@$GITHUB_REPOSITORY_OWNER The start test failed, so this version is not merged. Log: $RUN"
 
   merge:
     needs: [update, test]
@@ -110,67 +97,31 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - name: Merge the pull request via rebase
-        uses: actions/github-script@v7
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const prNumber = parseInt('${{ needs.update.outputs.number }}', 10);
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
-            let res;
-            if (isNaN(prNumber)) {
-              core.info(`No pull request number to merge (value: '${{ needs.update.outputs.number }}')`);
-            } else {
-              try {
-                core.info(`Attempting to merge PR #${prNumber} via rebase...`);
-                res = await github.rest.pulls.merge({
-                  owner,
-                  repo,
-                  pull_number: prNumber,
-                  merge_method: 'rebase',
-                  sha: '${{ needs.update.outputs.sha }}'
-                });
-                core.info(`Merge response: ${JSON.stringify(res.data)}`);
-              } catch (err) {
-                core.error(`Merge failed: ${err.message}`);
-                if (err.status) core.info(`HTTP status: ${err.status}`);
-                core.info('Merge could be blocked by branch protection or required reviews. Continuing without failing the workflow.');
-              }
+      - name: Merge the commit that was tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ needs.update.outputs.number }}
+          SHA: ${{ needs.update.outputs.sha }}
+        run: gh pr merge "$NUMBER" --repo "$GITHUB_REPOSITORY" --rebase --delete-branch --match-head-commit "$SHA"
 
-              // If merge succeeded, attempt to delete the source branch when it belongs to this repo
-              if (res && res.data && res.data.merged === true) {
-                try {
-                  core.info(`Merge succeeded for PR #${prNumber}; fetching PR details to determine head branch...`);
-                  const pr = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
-                  const headRef = pr.data.head && pr.data.head.ref ? pr.data.head.ref : null;
-                  const headRepoFull = pr.data.head && pr.data.head.repo && pr.data.head.repo.full_name ? pr.data.head.repo.full_name.toLowerCase() : null;
-                  core.info(`PR head ref: ${headRef}; head repo: ${pr.data.head && pr.data.head.repo ? pr.data.head.repo.full_name : 'unknown'}`);
-
-                  if (headRef && headRepoFull) {
-                    if (headRepoFull === `${owner}/${repo}`.toLowerCase()) {
-                      try {
-                        core.info(`Deleting branch heads/${headRef} from repository ${owner}/${repo}...`);
-                        await github.rest.git.deleteRef({ owner, repo, ref: `heads/${headRef}` });
-                        core.info(`Deleted branch heads/${headRef}`);
-                      } catch (delErr) {
-                        core.error(`Failed to delete branch heads/${headRef}: ${delErr.message}`);
-                        if (delErr.status) core.info(`HTTP status: ${delErr.status}`);
-                        core.info('Continuing despite branch deletion failure.');
-                      }
-                    } else {
-                      core.info(`PR head is on a fork (${pr.data.head.repo.full_name}); skipping branch deletion`);
-                    }
-                  } else {
-                    core.info('Unable to determine PR head ref or repo; skipping branch deletion');
-                  }
-                } catch (getErr) {
-                  core.error(`Failed to fetch PR details for #${prNumber}: ${getErr.message}`);
-                  if (getErr.status) core.info(`HTTP status: ${getErr.status}`);
-                  core.info('Skipping branch deletion due to error fetching PR details.');
-                }
-              } else {
-                core.info(`PR #${prNumber} was not merged by this action (res.data.merged !== true). Skipping branch deletion.`);
-              }
-            }
-        continue-on-error: true
+  report:
+    needs: [update, test, merge]
+    # Without success() in the condition this also runs after a test that hit its time limit.
+    if: ${{ !cancelled() && needs.update.outputs.number != '' && needs.merge.result != 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Say on the pull request that it is not merged
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ needs.update.outputs.number }}
+          TEST: ${{ needs.test.result }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          reason="The start test failed"
+          [ "$TEST" = success ] && reason="The start test passed, but the merge failed"
+          gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels" -f "labels[]=not-merged" --silent
+          gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" --silent \
+            -f body="@$GITHUB_REPOSITORY_OWNER $reason, so this version is not merged. Log: $RUN"

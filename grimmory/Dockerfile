@@ -1,4 +1,4 @@
-ARG GRIMMORY_REF=v3.1.0
+ARG GRIMMORY_REF=v3.5.0
 FROM ghcr.io/grimmory-tools/grimmory:${GRIMMORY_REF}
 
 # Mount utilities, nginx (reverse proxy), and jq (options parsing)

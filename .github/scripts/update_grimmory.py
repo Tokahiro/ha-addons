@@ -125,11 +125,11 @@ def update_files(root: Path, tag_with_v: str, tag_no_v: str):
     if changed_any:
         changed.append(str(readme_path.relative_to(root)))
 
-    # grimmory/Dockerfile (ARG GRIMMORY_TAG)
+    # grimmory/Dockerfile (ARG GRIMMORY_REF)
     dockerfile_path = root / "grimmory" / "Dockerfile"
     if replace_in_file(
         dockerfile_path,
-        r'(?m)^(ARG\s+GRIMMORY_TAG\s*=\s*)(v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\s*$',
+        r'(?m)^(ARG\s+GRIMMORY_REF\s*=\s*)(v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\s*$',
         r"\g<1>" + tag_with_v,
     ):
         changed.append(str(dockerfile_path.relative_to(root)))

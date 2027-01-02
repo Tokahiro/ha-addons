@@ -46,6 +46,7 @@ jobs:
           npx playwright install --with-deps --only-shell chromium
 
       - name: Start the add-on and use it
+        timeout-minutes: 10
         run: .github/scripts/test_grimmory.sh
 
       - name: Keep the screenshot of a failure

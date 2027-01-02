@@ -68,7 +68,8 @@ url=http://127.0.0.1:${port##*:}
 
 echo "Waiting for Grimmory"
 up=""
-for _ in {1..120}; do
+deadline=$((SECONDS + 240))
+while ((SECONDS < deadline)); do
   if curl --silent --fail --max-time 5 "$url/api/v1/healthcheck" >/dev/null; then up=1; break; fi
   [[ "$(docker inspect --format '{{.State.Running}}' "$name")" == true ]] || { echo "The add-on stopped"; exit 1; }
   sleep 2
